@@ -29,6 +29,7 @@ class Agent:
     context: ContextFiles | None = None
     compaction: object | None = None  # reused when the provider reports an overflow
     gate: Callable[[str, dict], object] | None = None  # asked before every tool call
+    log: object | None = None  # records every decision and every result
     messages: list[dict] = field(default_factory=list)
     turns: int = 0
     cost: float = 0.0
@@ -74,15 +75,25 @@ class Agent:
         surfaced: list[str] = []
         for call in calls:
             tool, args = self.tools.get(call["name"]), call.get("input") or {}
+            started = False
             try:
                 if tool is None:
                     raise KeyError(f"no tool named {call['name']}")
                 decision = self.gate(call["name"], args) if self.gate else None
-                if decision is not None and not decision.allowed:
+                refused = decision is not None and not decision.allowed
+                if self.log is not None:
+                    self.log.record("decision", call["name"], args, call=call["id"],
+                                    effect="deny" if refused else "allow",
+                                    rule=getattr(decision, "rule", "no-gate"),
+                                    reason=getattr(decision, "reason", ""))
+                if refused:
                     raise PermissionError(f"refused by rule {decision.rule}: {decision.reason}")
+                started = True
                 output, failed = tool.run(**args), False
             except Exception as error:  # the model is told what went wrong and can try again
                 output, failed = f"ERROR: {type(error).__name__}: {error}", True
+            if self.log is not None and started:
+                self.log.record("result", call["name"], call=call["id"], outcome="error" if failed else "ok")
             block = {"type": "tool_result", "tool_use_id": call["id"], "content": truncate(str(output))}
             if failed:
                 block["is_error"] = True
