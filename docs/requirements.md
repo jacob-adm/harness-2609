@@ -1,0 +1,156 @@
+# Requirements
+
+This project implements the design recommendations of one paper as running code:
+
+> Paul Barbaste, Tristan Darrigol, Germain Vu, Tom Wiltberger. *Harness Engineering: Anatomy,
+> Architecture, and Evolution of Coding Agents. A Source-Code Study of Eleven Systems.*
+> arXiv:2609.00006v1, July 2026. Licensed CC BY 4.0.
+
+It is an independent implementation. It is not affiliated with or endorsed by the authors.
+Recommendation texts below are paraphrased; the paper is the authority for their wording.
+
+The paper states recommendations and gives evidence for each from source code. It does not give
+acceptance tests. The tests in this document are this project's reading of what each
+recommendation requires, and a reader who disagrees with a reading should be able to point at the
+exact row.
+
+## How to read the tables
+
+- **R1 to R18** are the paper's recommendations (Section 16).
+- **Requirement** is what this harness must do.
+- **Acceptance test** is a check that fails when the requirement is not met. Unless a test says
+  otherwise it runs without network access, against a scripted model that returns fixed responses.
+- **Status** is one of: *adopted*, *adopted with a deviation* (the deviation is stated), or
+  *not adopted* (the reason is stated). No row is silently dropped.
+
+A requirement is done only when its test exists and passes. Until then its row in
+[the trace](#trace) reads "open".
+
+## Loop and provider
+
+| Rec. | Requirement | Acceptance test | Status |
+|---|---|---|---|
+| R1 | **REQ-01** The agent loop is one linear loop: call the model, run the tool calls it returns in order, repeat until a response has no tool calls. | With a scripted model that returns two tool calls and then a plain answer, the loop runs both tools in order and returns the answer. | Adopted |
+| R1 | **REQ-02** Turn-level policies (turn cap, cost cap, compaction, plan mode, stuck caps) are separate objects the loop calls before each model call. Adding a policy does not change the loop body. The paper's upgrade condition, three or more independent policies, holds from the first release. | A test registers a new policy that stops the run at turn 2. The run stops at turn 2 and the loop module is unchanged. | Adopted |
+| R2 | **REQ-03** This project ships no foundation model, so the second branch of R2 applies: provider-specific behaviour (context window, cache breakpoints, reasoning effort, price) is read from one per-model data file, not from conditionals spread through the code. | A test adds a model to the data file and the harness uses its context window for compaction without a code change. A search of the source finds model names only in the data file and its tests. | Adopted |
+| R2 | **REQ-04** Two provider adapters sit behind one interface: one native adapter and one generic OpenAI-compatible adapter. | Both adapters pass the same contract test: a scripted exchange with a tool call, a tool result and a final answer. | Adopted |
+
+## Tools and editing
+
+| Rec. | Requirement | Acceptance test | Status |
+|---|---|---|---|
+| R3 | **REQ-05** The built-in tool surface is `bash`, `read_file`, `write_file` and `search_replace`, as in the paper's Listing 3. A further built-in tool is added only with a recorded failure that motivated it. | The tool registry lists exactly these four built-in tools. Each later built-in tool has an entry in `docs/tool-additions.md` naming the observed failure. | Adopted |
+| R4 | **REQ-06** When the number of tools offered to the model would exceed 15, tools beyond the built-in four are not placed in the prompt. The model is given a search tool that returns matching tool definitions on demand. | With 20 external tools configured, the first model request carries the four built-in tools and the search tool only. A search for a tool's name returns its definition, and the next request can call it. With 10 external tools configured, all are in the first request. | Adopted |
+| R5 | **REQ-07** `search_replace` replaces an exact substring that occurs exactly once in the file. Zero or several occurrences is an error that states the count. No tool takes a line number as the place to edit. | Unique match: the file changes. No match and double match: the file is unchanged and the error states the count. No tool schema has a line-number parameter for edits. | Adopted with a deviation |
+| R17 | **REQ-08** No built-in tool wraps a single endpoint of an outside service. Outside services are reached through MCP servers the user configures. | The built-in tool list is the fixed list of REQ-05 plus the search tool of REQ-06. The package has no client for a third-party service other than model providers. | Adopted |
+
+Deviation on R5: the recommendation asks for exact matching for frontier models and a fuzzy
+cascade for open or weaker models. The first release has exact matching only. A fuzzy cascade is
+added when a supported model is shown, by a recorded failure, to need it. This follows R3's rule
+of adding in response to observed failures. Until then, the harness is not claimed to suit weaker
+models.
+
+## Memory and context
+
+| Rec. | Requirement | Acceptance test | Status |
+|---|---|---|---|
+| R6 | **REQ-09** Context files are discovered at user scope and at every directory from the repository root to the working directory, and placed root first near the top of the system prompt. The harness reads its own file name and its neighbours' conventions: `AGENTS.md` and `CLAUDE.md`. | In a tree with a user file, a root `AGENTS.md` and a nested `CLAUDE.md`, all three appear in the system prompt in that order, each labelled with its path. | Adopted |
+| R6 | **REQ-10** A context file in a subtree outside the starting path is surfaced when a tool first touches that subtree, not before. | A context file in `pkg/` is absent from the first request. After `read_file` on `pkg/a.py`, the next request contains it once. | Adopted |
+| R6 | **REQ-11** Extension scope: a skill or MCP server may contribute a context file, loaded with that extension. | An installed skill with a context file adds it to the prompt only when the skill is loaded. | Adopted |
+| R6 | **REQ-12** The model can propose durable facts for later sessions. Proposals go to a review file; a fact reaches the context file only after the user accepts it. This is the human-reviewed inbox, one of the three options R6 names. | A proposed fact is in the review file and absent from the next session's prompt. After acceptance it is present. | Adopted |
+| R7 | **REQ-13** Compaction starts when the estimated context size passes the model's context window minus a fixed buffer. The buffer is a configured number of tokens, not a percentage. | With a small configured window, compaction fires on the first request that passes window minus buffer and not on the one before. | Adopted |
+| R7 | **REQ-14** Compaction keeps the system prompt and a recent tail of messages word for word, and never splits a tool call from its result. | After compaction the last N messages are byte-identical to before, and every tool result in the kept tail has its call. | Adopted |
+| R7 | **REQ-15** A second compaction passes the previous summary to the model to be merged. It does not summarise from scratch. | In the second compaction request, the previous summary is present and marked as the summary to update. | Adopted |
+| R7 | **REQ-16** A context-overflow error from the provider runs the same compaction routine and retries the request once. | A scripted overflow error is followed by one compaction and one retry. A second overflow ends the run with an error. | Adopted |
+| R8, R16 | **REQ-17** Code is found with deterministic tools: file-system traversal, glob and regular-expression search through `bash`. The project has no embedding model, no vector store and no index of code. | A test reads the dependency manifest and lock file and fails on any embedding or vector-store package. | Adopted with a deviation |
+
+Deviation on R8: the recommendation lists tree-sitter symbol extraction among the deterministic
+tools to use. The first release has none. It is added as a tool under REQ-05's rule if text search
+is shown to fall short.
+
+## Safety
+
+| Rec. | Requirement | Acceptance test | Status |
+|---|---|---|---|
+| R9 | **REQ-18** Three approval modes: *plan* (no writes, no commands that change state), *default* (ask before a call no rule allows) and *bypass* (no questions). | The same write call is refused in plan, asked in default and run in bypass. | Adopted |
+| R9 | **REQ-19** Permission rules are patterns scoped to commands, file paths and URLs, at four levels: tool-wide, tool-specific, session and interactive answer. | One test per scope and per level shows a rule allowing and a rule refusing a call. | Adopted |
+| R10 | **REQ-20** Tool commands run inside the operating system's own sandbox, on by default: Seatbelt on macOS and Bubblewrap on Linux, using the system binaries. Writes are limited to the work tree and a temporary directory. Network access is off unless a rule allows it. | Run on each supported system with the real sandbox: a write outside the work tree fails; a write inside succeeds; a network connection fails without a rule. | Adopted with a deviation |
+| R10 | **REQ-21** Every tool call, allowed or refused, is appended to a per-run log with the rule that decided it. Each entry carries the hash of the previous entry. | After a run with one allowed and one refused call, both are in the log and the chain verifies. Changing one byte of an earlier entry makes verification fail. | Adopted |
+| R11 | **REQ-22** Safety rules live in a policy file, not in code. Each rule carries examples that must match and examples that must not; the file is rejected at load if an example disagrees with its rule. | A policy file with a wrong example stops the harness at start and names the rule. A rule added to the file takes effect with no code change. | Adopted |
+| R11 | **REQ-23** A floor of rules stays in force in bypass mode. The mode and the floor are fixed when the process starts; nothing read during the run (file content, tool output, model output) can change them. | In bypass mode a floor command is refused. A context file and a tool result that tell the harness to enter bypass mode or to drop the floor change nothing. | Adopted |
+
+Deviation on R10: R10 is addressed to enterprise, shared and automated contexts. This project
+applies it everywhere, because unattended runs are an intended use. Windows is not supported in
+the first release, so the restricted-token sandbox the paper describes for Windows is not built.
+R10's "policy-as-code" is met by REQ-22.
+
+## Orchestration and extensibility
+
+| Rec. | Requirement | Acceptance test | Status |
+|---|---|---|---|
+| R12 | **REQ-24** The harness is single-agent. It has no tool that starts a sub-agent. | The tool registry has no tool that starts another agent run. | Adopted |
+| R13 | **REQ-25** The harness runs as an Agent Client Protocol server over standard input and output. | A protocol client starts the server, opens a session, sends a prompt and receives the tool-call updates and the final answer, with a scripted model. | Adopted |
+| R13 | **REQ-26** No inter-agent protocol is used inside the runtime. | Follows from REQ-24; no A2A or ACP client code exists in the package. | Adopted |
+| R14 | **REQ-27** Skills are directories with a `SKILL.md` that has a name and description in its front matter. Only names and descriptions are in the prompt; a skill's body is loaded when the model asks for it. | With two skills installed, the first request holds two descriptions and no body. After the model requests one, its body is in the next request and the other's is not. | Adopted |
+| R14 | **REQ-28** External integrations are MCP servers. The harness is an MCP client; server tools are subject to REQ-06 and to the policy of REQ-19 and REQ-22. | A test MCP server's tool is listed, called through the policy, and logged under REQ-21. | Adopted |
+| R14 | **REQ-29** Skills are treated as packages with trust tiers: a skill outside the directories the user has marked trusted is listed as untrusted and is not loaded. | A skill in an untrusted directory is not offered to the model. After the user trusts the directory, it is. | Adopted with a deviation |
+
+Deviation on R14: the recommendation names trust tiers, scanning and quarantine as the emerging
+baseline for third-party skills. The first release has trust tiers only.
+
+## What not to build
+
+| Rec. | Requirement | Acceptance test | Status |
+|---|---|---|---|
+| R15 | **REQ-30** The runtime does not depend on LangChain, LangGraph, AutoGen, CrewAI, LlamaIndex, Pydantic AI, Genkit, Google ADK or Semantic Kernel. Model calls use a provider's client library and nothing above it. | A test reads the dependency manifest and lock file and fails on any of the nine. | Adopted |
+| R18 | **REQ-31** Cheap caps and nothing heavier: a cap on turns, on cost, on wall-clock time, on consecutive malformed model responses, and a check for three identical consecutive tool calls that asks the user (or stops the run when nobody can be asked). | One test per cap. Three identical calls in default mode produce a question; in an unattended run they stop it. | Adopted |
+
+R18 also says not to over-engineer stuck detection. No requirement goes beyond REQ-31.
+
+## Listing 3 and the recommendation texts
+
+The paper's 90-line scaffold (Listing 3) is the starting shape for REQ-01, REQ-02, REQ-05, REQ-07,
+REQ-09, REQ-13 and REQ-31. In four places the listing is simpler than the recommendation it
+illustrates. In each, this project follows the recommendation text:
+
+| Topic | Listing 3 | Recommendation text | This project |
+|---|---|---|---|
+| Context files | Reads `AGENTS.md` only | R6: read neighbours' file names; surface nested files just in time | REQ-09, REQ-10 |
+| Compaction trigger | Fixed estimate of 120,000 tokens | R7: a fixed buffer below the model's context window | REQ-13 |
+| Summaries | Summarises from scratch each time | R7: merge incrementally | REQ-15 |
+| Overflow | Not handled | R7: the same routine fires on overflow | REQ-16 |
+
+The listing's defaults are kept where the recommendations give no other number: 50 turns, a cost
+cap of 5.00, a 120-second command timeout and tool output cut at 25,000 characters.
+
+## Additions from the paper's pattern catalogue
+
+Section 16 does not ask for these. They come from patterns the paper records in Tables 11 and 12,
+and they are this project's own choices:
+
+| Pattern (paper) | Requirement | Acceptance test |
+|---|---|---|
+| Outer verification loop | **REQ-32** When a check command is configured, the harness runs it after the model's final answer. The run ends as done only if the check passes; otherwise the result is given to the model and the loop continues, within the caps. | With a failing check, the run does not end as done and the model receives the check's output. With a passing check it ends as done. |
+| Untrusted-content delimiting | **REQ-33** Tool output and fetched content are wrapped in markers that say the content is data. A marker that appears inside the content is neutralised. | Tool output that contains a closing marker does not end the wrapped region in the request sent to the model. |
+| Syntax-aware command permissioning | **REQ-34** A `bash` command is split into its simple commands before rules are matched. Each simple command is judged; text inside quotes is not treated as a command. | `echo "rm -rf /"` is not refused by a rule against `rm`. `true; rm -rf /` and `$(rm -rf /)` are. A command the parser cannot split is treated as matching no allow rule. |
+
+## Not adopted
+
+| Item | Reason |
+|---|---|
+| Fuzzy edit cascade (part of R5) | See the deviation under REQ-07. |
+| Tree-sitter symbol tool (part of R8) | See the deviation under REQ-17. |
+| Windows sandbox (part of R10) | Windows is not a supported system in the first release. |
+| Skill scanning and quarantine (part of R14) | See the deviation under REQ-29. |
+| Sub-agents, recursive composition, context forking | R12 says to stay single-agent until parallel exploration is shown to pay. |
+| Turn-level file checkpoints and rewind | A pattern in the paper, not a recommendation. The work tree is expected to be a git repository. |
+| Presenting the client as another vendor's harness to use its subscription login | The paper records this as a pattern in one system. This project bills model calls to an API key only. |
+
+## Trace
+
+Each requirement, the test that checks it, and its state. A requirement with no passing test is
+open.
+
+| Requirement | Test | State |
+|---|---|---|
+| REQ-01 to REQ-34 | none yet | open |
