@@ -4,10 +4,9 @@ A small coding agent harness that implements the 18 design recommendations of th
 *Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents* (arXiv:2609.00006),
 with each recommendation traced to a requirement and a test.
 
-**Status: early.** The loop, the four tools, context files, compaction, policy rules and approval
-modes exist and are tested (17 of 34 requirements). The sandbox and the action log are not built.
-Policy rules judge the text of a command; they do not confine what a command does. Use the harness
-only in a directory you can afford to lose.
+**Status: early.** The loop, the four tools, context files, compaction, policy rules, approval
+modes, the sandbox and the action log exist and are tested (19 of 34 requirements; the trace is in
+[the requirements](docs/requirements.md#trace)). It has been run on a handful of small tasks only.
 
 ```
 pip install -e .
@@ -18,6 +17,20 @@ Model calls go to the Anthropic API through its Python client, which finds an AP
 environment or the sign-in of the `ant` command-line tool. The default model and its limits are
 in `h2609/models.json`. Runs stop at 50 turns or a cost of 5.00 unless `--max-turns` or
 `--max-cost` say otherwise.
+
+## Sandbox and log
+
+Commands run inside the operating system's sandbox, on by default: Seatbelt on macOS, Bubblewrap
+on Linux (`bwrap` must be installed). A command can write only to the work tree and a temporary
+directory, cannot read the credential directories listed in `h2609/sandbox.py`, and has no network
+unless a rule with `network = true` matches every command in the line. If no sandbox is available
+the harness refuses to start; `--no-sandbox` runs commands unconfined.
+
+Every tool call is written to a log under `~/.local/state/h2609/runs/`, allowed or refused, with
+the rule that decided it. Each entry carries the hash of the one before. The run prints the log's
+path and final hash, and `h2609 --verify-log FILE` checks the chain.
+
+The limits of both are listed at the end of [the requirements](docs/requirements.md).
 
 ## Modes and rules
 

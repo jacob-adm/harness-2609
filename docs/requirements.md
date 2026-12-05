@@ -171,11 +171,13 @@ open.
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
 | REQ-18 | `tests/test_policy.py` `Modes.test_req18_*` | passing |
 | REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
+| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
+| REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
 | REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
-| REQ-03, 04, 06, 08, 11, 12, 20, 21, 24 to 29, 31 to 33 | none yet | open |
+| REQ-03, 04, 06, 08, 11, 12, 24 to 29, 31 to 33 | none yet | open |
 
 Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
 tests raise the overflow from a scripted model; the adapter's own detection of an overflow (it
@@ -201,3 +203,23 @@ Limits of the policy rows, which the tests do not hide:
   command can still write there until the sandbox exists. The tests show that the mode and the
   rules cannot be reassigned and that instructions in a context file and in tool output change
   nothing; they cannot show that no other path exists.
+
+Limits of the sandbox and log rows:
+
+- REQ-20 was run for real on macOS (Seatbelt) and on Linux (Bubblewrap 0.12.0). The Linux run was
+  inside a privileged container as root, not on a Linux host as an ordinary user.
+- macOS: `sandbox-exec` ships with the system and Apple marks it deprecated. The sandbox depends
+  on it.
+- Reads are not confined, except for a fixed list of credential directories (`h2609/sandbox.py`).
+  A command can read other files the user can read.
+- The network is granted to a whole `bash` call or not at all. Once granted, the command can reach
+  any host: there is no filtering by host.
+- The file tools run in the harness process. They are held to the same limits by a check on the
+  resolved path, not by the operating system.
+- Commands that write outside the work tree as a side effect, such as package managers filling a
+  cache in the home directory, fail under the sandbox.
+- `--no-sandbox` turns the sandbox off. The decision is still logged for every call.
+- REQ-21: the log is written outside the directories a sandboxed command can write. An entry
+  that is changed, removed or reordered breaks the chain. Entries cut from the end leave a shorter
+  valid chain; the run prints its final hash so that can be noticed, and nothing stores that hash
+  for you. The log records the decision and the outcome of each call, not the command's output.

@@ -37,7 +37,11 @@ class Tool:
         }
 
 
-def builtin_tools(workdir: pathlib.Path) -> dict[str, Tool]:
+def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None) -> dict[str, Tool]:
+    """The four tools. With a sandbox, commands run inside it and file tools obey its limits.
+
+    ``network_for(command)`` says whether one command may use the network; the default is no.
+    """
     workdir = pathlib.Path(workdir)
 
     def resolve(path: str) -> pathlib.Path:
@@ -46,25 +50,36 @@ def builtin_tools(workdir: pathlib.Path) -> dict[str, Tool]:
 
     def bash(command: str) -> str:
         try:
-            r = subprocess.run(command, shell=True, capture_output=True, text=True,
-                               timeout=BASH_TIMEOUT, cwd=workdir)
+            if sandbox is not None:
+                network = bool(network_for(command)) if network_for else False
+                r = sandbox.run(command, network=network, timeout=BASH_TIMEOUT)
+            else:
+                r = subprocess.run(command, shell=True, capture_output=True, text=True,
+                                   timeout=BASH_TIMEOUT, cwd=workdir)
         except subprocess.TimeoutExpired:
             return f"ERROR: command timed out after {BASH_TIMEOUT} seconds"
         return truncate(f"exit={r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}")
 
     def read_file(path: str, offset: int = 0, limit: int = 2000) -> str:
+        if sandbox is not None:
+            sandbox.check_read(resolve(path))
         lines = resolve(path).read_text(encoding="utf-8").splitlines()
         chosen = lines[offset:offset + limit]
         return truncate("\n".join(f"{offset + i + 1:4}: {line}" for i, line in enumerate(chosen)))
 
     def write_file(path: str, content: str) -> str:
         target = resolve(path)
+        if sandbox is not None:
+            sandbox.check_write(target)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         return f"wrote {len(content)} characters"
 
     def search_replace(path: str, search: str, replace: str) -> str:
         target = resolve(path)
+        if sandbox is not None:
+            sandbox.check_read(target)
+            sandbox.check_write(target)
         before = target.read_text(encoding="utf-8")
         count = before.count(search)
         if count != 1:

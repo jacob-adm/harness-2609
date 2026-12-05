@@ -2,14 +2,19 @@
 from __future__ import annotations
 
 import argparse
+import datetime
+import os
 import pathlib
 import sys
+import tempfile
 
 from .compaction import Compaction
 from .context import ContextFiles
 from .loop import Agent
 from .policies import CostCap, TurnCap
+from .actionlog import ActionLog, verify
 from .policy import DEFAULT_POLICY, Policy, load_rules
+from .sandbox import Sandbox, platform_sandbox
 from .tools import builtin_tools
 
 SYSTEM = (
@@ -39,19 +44,25 @@ def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Pat
 
 
 def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float = 5.00,
-                user_dir: pathlib.Path | None = None, mode: str = "default", ask=None) -> Agent:
+                user_dir: pathlib.Path | None = None, mode: str = "default", ask=None,
+                sandbox: bool = True, log: ActionLog | None = None) -> Agent:
+    """Assemble an agent. The sandbox is on unless the caller turns it off."""
     context = ContextFiles(cwd, user_dir)
     compaction = Compaction()
     policy = build_policy(cwd, mode, user_dir, ask)
-    return Agent(model=model, tools=builtin_tools(cwd),
+    box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox)
+    return Agent(model=model, tools=builtin_tools(cwd, box, policy.network_allowed),
                  system=SYSTEM.format(cwd=cwd, context=context.initial()).rstrip(),
                  policies=[TurnCap(max_turns), CostCap(max_cost), compaction],
-                 context=context, compaction=compaction, gate=policy.check)
+                 context=context, compaction=compaction, gate=policy.check, log=log)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="h2609", description="Run a coding task in the current directory.")
-    parser.add_argument("task")
+    parser.add_argument("task", nargs="?")
+    parser.add_argument("--verify-log", metavar="FILE", help="check a run's action log and exit")
+    parser.add_argument("--no-sandbox", action="store_true",
+                        help="run commands without the operating system's sandbox")
     parser.add_argument("--model", help="model id from models.json (default: its default)")
     parser.add_argument("--max-turns", type=int, default=50)
     parser.add_argument("--max-cost", type=float, default=5.00)
@@ -59,14 +70,28 @@ def main(argv: list[str] | None = None) -> int:
                         help="plan: no changes; default: ask before what no rule allows; "
                              "bypass: no questions, floor rules still apply")
     args = parser.parse_args(argv)
+    if args.verify_log:
+        ok, message = verify(pathlib.Path(args.verify_log))
+        print(message)
+        return 0 if ok else 1
+    if not args.task:
+        parser.error("a task is required")
+    if not args.no_sandbox and platform_sandbox() is None:
+        print("h2609: no sandbox on this system (sandbox-exec on macOS, bwrap on Linux). "
+              "Install one, or pass --no-sandbox to run commands unconfined.", file=sys.stderr)
+        return 2
+    stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
+    log = ActionLog(pathlib.Path.home() / ".local" / "state" / "h2609" / "runs" / f"{stamp}-{os.getpid()}.jsonl")
     from .anthropic_provider import AnthropicModel
     agent = build_agent(AnthropicModel(args.model), pathlib.Path.cwd(), args.max_turns, args.max_cost,
-                        pathlib.Path.home() / ".config" / "h2609", args.mode, ask_at_terminal)
+                        pathlib.Path.home() / ".config" / "h2609", args.mode, ask_at_terminal,
+                        sandbox=not args.no_sandbox, log=log)
     result = agent.run(args.task)
     if result.text:
         print(result.text)
     print(f"[{result.status}{': ' + result.reason if result.reason else ''}; "
           f"{result.turns} turns; cost {result.cost:.4f}]", file=sys.stderr)
+    print(f"[action log: {log.path}; {log.seq} entries; final hash {log.last}]", file=sys.stderr)
     return 0 if result.status == "answered" else 2
 
 

@@ -1,0 +1,106 @@
+"""Confinement of tool calls: the operating system's sandbox for commands, a path check for file tools.
+
+Commands run under Seatbelt (macOS, ``sandbox-exec``) or Bubblewrap (Linux, ``bwrap``),
+using the system's own binaries. Inside the sandbox a command can read most of the file
+system, write only to the work tree and one temporary directory, read no credential
+directory, and use the network only when the caller says so.
+
+The file tools run inside the harness process, so the operating system does not confine
+them. They are held to the same write and read limits by a check on the resolved path.
+"""
+from __future__ import annotations
+
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+
+CREDENTIALS = ("~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.config/anthropic", "~/.config/gh",
+               "~/.config/gcloud", "~/.docker/config.json", "~/.kube")
+DEVICES = ("/dev/null", "/dev/tty", "/dev/stdout", "/dev/stderr", "/dev/dtracehelper")
+
+
+class SandboxError(Exception):
+    """The sandbox cannot be used on this system."""
+
+
+def platform_sandbox() -> str | None:
+    """Which sandbox this system offers: "seatbelt", "bubblewrap" or None."""
+    if sys.platform == "darwin" and os.access("/usr/bin/sandbox-exec", os.X_OK):
+        return "seatbelt"
+    if sys.platform.startswith("linux") and shutil.which("bwrap"):
+        return "bubblewrap"
+    return None
+
+
+def _inside(path: pathlib.Path, parent: pathlib.Path) -> bool:
+    return path == parent or parent in path.parents
+
+
+@dataclass
+class Sandbox:
+    workdir: pathlib.Path
+    tmpdir: pathlib.Path
+    enabled: bool = True
+
+    def __post_init__(self):
+        self.workdir = pathlib.Path(self.workdir).resolve()
+        self.tmpdir = pathlib.Path(self.tmpdir).resolve()
+        self.credentials = [pathlib.Path(os.path.expanduser(c)).resolve() for c in CREDENTIALS]
+        for path in (self.workdir, self.tmpdir, *self.credentials):
+            if '"' in str(path) or "\n" in str(path):
+                raise SandboxError(f"path cannot be written into a sandbox profile: {path!r}")
+
+    # ---- file tools: a check in the harness process -------------------------------
+
+    def check_write(self, path: pathlib.Path) -> None:
+        resolved = pathlib.Path(path).resolve()
+        if self.enabled and not (_inside(resolved, self.workdir) or _inside(resolved, self.tmpdir)):
+            raise PermissionError(f"sandbox: writes are limited to the work tree and the temporary "
+                                  f"directory; {resolved} is outside both")
+
+    def check_read(self, path: pathlib.Path) -> None:
+        resolved = pathlib.Path(path).resolve()
+        if self.enabled and any(_inside(resolved, c) for c in self.credentials):
+            raise PermissionError(f"sandbox: {resolved} is in a credential directory")
+
+    # ---- commands: the operating system's sandbox ---------------------------------
+
+    def profile(self, network: bool) -> str:
+        """The Seatbelt profile. Later rules win over earlier ones."""
+        lines = ["(version 1)", "(allow default)", "(deny file-write*)",
+                 f'(allow file-write* (subpath "{self.workdir}") (subpath "{self.tmpdir}")',
+                 "  " + " ".join(f'(literal "{d}")' for d in DEVICES),
+                 '  (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))']
+        lines += [f'(deny file-read* (subpath "{c}"))' for c in self.credentials]
+        if not network:
+            lines.append("(deny network*)")
+        return "\n".join(lines)
+
+    def argv(self, command: str, network: bool = False) -> list[str]:
+        kind = platform_sandbox()
+        if kind == "seatbelt":
+            return ["/usr/bin/sandbox-exec", "-p", self.profile(network), "/bin/bash", "-c", command]
+        if kind == "bubblewrap":
+            argv = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+                    "--bind", str(self.workdir), str(self.workdir),
+                    "--bind", str(self.tmpdir), str(self.tmpdir)]
+            for credential in self.credentials:
+                if credential.is_dir():
+                    argv += ["--tmpfs", str(credential)]
+                elif credential.exists():
+                    argv += ["--ro-bind", "/dev/null", str(credential)]
+            if not network:
+                argv.append("--unshare-net")
+            return argv + ["--die-with-parent", "--chdir", str(self.workdir), "/bin/bash", "-c", command]
+        raise SandboxError("no sandbox on this system: sandbox-exec (macOS) or bwrap (Linux) is needed")
+
+    def run(self, command: str, network: bool = False, timeout: int = 120) -> subprocess.CompletedProcess:
+        environment = {**os.environ, "TMPDIR": str(self.tmpdir)}
+        if not self.enabled:
+            return subprocess.run(command, shell=True, capture_output=True, text=True, timeout=timeout,
+                                  cwd=self.workdir, env=environment)
+        return subprocess.run(self.argv(command, network), capture_output=True, text=True,
+                              timeout=timeout, cwd=self.workdir, env=environment)

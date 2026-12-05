@@ -42,6 +42,7 @@ class Rule:
     effect: str = "deny"
     floor: bool = False        # in force in every mode, bypass included
     read_only: bool = False    # an allow rule that may also be used in plan mode
+    network: bool = False      # a command this rule matches may use the network
     command: re.Pattern | None = None   # searched in one simple command (shellsplit.text_of)
     url: re.Pattern | None = None       # searched in each URL among a simple command's words
     path: str | None = None             # glob matched against the absolute path of a file tool
@@ -96,7 +97,7 @@ def units_for(tool: str, args: dict, workdir: pathlib.Path) -> tuple[list[Unit],
 
 
 def _compile(table: dict, source: str) -> Rule:
-    known = {"id", "tool", "effect", "floor", "read_only", "command", "url", "path", "raw",
+    known = {"id", "tool", "effect", "floor", "read_only", "network", "command", "url", "path", "raw",
              "reason", "match", "no_match"}
     rule_id = table.get("id")
     if not rule_id:
@@ -111,7 +112,9 @@ def _compile(table: dict, source: str) -> Rule:
         raise PolicyError(f"{source}: rule {rule_id}: give one of command, url, path, raw")
     if table.get("floor") and effect != "deny":
         raise PolicyError(f"{source}: rule {rule_id}: a floor rule must deny")
-    fields = {k: table[k] for k in ("tool", "effect", "floor", "read_only", "reason") if k in table}
+    if table.get("network") and (effect != "allow" or not ({"command", "url"} & set(table))):
+        raise PolicyError(f"{source}: rule {rule_id}: network needs an allow rule with a command or url pattern")
+    fields = {k: table[k] for k in ("tool", "effect", "floor", "read_only", "network", "reason") if k in table}
     for scope in scopes:
         try:
             fields[scope] = table[scope] if scope == "path" else re.compile(table[scope])
@@ -172,6 +175,15 @@ class Policy:
     def add_session_rule(self, rule: Rule) -> None:
         """Session rules can allow, ask or deny. They are never floor rules and cannot lift one."""
         self._session.append(replace(rule, floor=False, level="session"))
+
+    def network_allowed(self, command: str) -> bool:
+        """Whether a bash command may use the network: every simple command in it must match
+        a rule that grants the network. An unreadable command never gets it."""
+        units, unreadable = units_for("bash", {"command": command}, self._workdir)
+        grants = [r for r in (*self._session, *self._rules) if r.network]
+        commands = units[1:]
+        return bool(commands) and not unreadable and all(
+            any(r.matches("bash", unit) for r in grants) for unit in commands)
 
     def decide(self, tool: str, args: dict) -> Decision:
         """The decision from rules and mode alone: allow, ask or deny."""
