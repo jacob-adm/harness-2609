@@ -8,7 +8,9 @@
       "effort": "high",
       "refusal_fallback": true,
       "input_per_mtok": 4.0,
-      "output_per_mtok": 20.0
+      "output_per_mtok": 20.0,
+      "cache_write_multiplier": 1.25,
+      "cache_read_multiplier": 0.1
     },
     "claude-haiku-5-5": {
       "provider": "anthropic",
@@ -17,7 +19,9 @@
       "effort": "medium",
       "refusal_fallback": false,
       "input_per_mtok": 0.1,
-      "output_per_mtok": 0.5
+      "output_per_mtok": 0.5,
+      "cache_write_multiplier": 1.25,
+      "cache_read_multiplier": 0.1
     }
   }
 }

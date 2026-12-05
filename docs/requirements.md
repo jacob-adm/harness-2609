@@ -160,10 +160,13 @@ open.
 |---|---|---|
 | REQ-01 | `tests/test_harness.py` `Loop.test_req01_*` | passing |
 | REQ-02 | `tests/test_harness.py` `Loop.test_req02_*` | passing |
+| REQ-03 | `tests/test_models_memory.py` `ModelData.test_req03_*` | passing |
+| REQ-04 | `tests/test_models_memory.py` `Contract.test_req04_*`, `GenericAdapter.test_req04_*` | passing |
 | REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
 | REQ-07 | `tests/test_harness.py` `Tools.test_req07_*` | passing |
 | REQ-09 | `tests/test_harness.py` `Context.test_req09_*` | passing |
 | REQ-10 | `tests/test_harness.py` `Context.test_req10_*` | passing |
+| REQ-12 | `tests/test_models_memory.py` `Memory.test_req12_*` | passing |
 | REQ-13 | `tests/test_harness.py` `Compacting.test_req13_*` | passing |
 | REQ-14 | `tests/test_harness.py` `Compacting.test_req14_*` | passing |
 | REQ-15 | `tests/test_harness.py` `Compacting.test_req15_*` | passing |
@@ -180,7 +183,7 @@ open.
 | REQ-32 | `tests/test_caps_check.py` `FinishCheck.test_req32_*` | passing |
 | REQ-33 | `tests/test_caps_check.py` `Markers.test_req33_*` | passing |
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
-| REQ-03, 04, 06, 08, 11, 12, 24 to 29 | none yet | open |
+| REQ-06, 08, 11, 24 to 29 | none yet | open |
 
 Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
 tests raise the overflow from a scripted model; the adapter's own detection of an overflow (it
@@ -239,4 +242,22 @@ Limits of the caps, finish check and marker rows:
 - REQ-33: the markers and the sentence in the system prompt tell the model that tool output is
   data. They do not make a model ignore an instruction it reads there; no test here measures
   that. Context files are not wrapped, because they are instructions by design.
+
+Limits of the model data, adapter and memory rows:
+
+- REQ-04: the contract test runs the native adapter against a stand-in for the vendor's client
+  object, and the generic adapter against a local HTTP server. Neither test reaches a real
+  provider. The native test is skipped where the vendor's library is not installed. Each adapter
+  was also run once by hand on one small task: the native one against the vendor's service, the
+  generic one against one local model served by Ollama 0.35.1.
+- REQ-04: the generic adapter does not stream, does not use prompt caching, and reads no
+  credential except the environment variable an entry names. It recognises an overflow only by
+  the error code `context_length_exceeded`. A server that cuts a long prompt short without an
+  error, as some local servers do, is not detected: set `context_window` in the entry to what the
+  server really accepts.
+- REQ-03: prices and windows in the built-in file are copied by hand and can go out of date.
+- REQ-12: a fact is one line of at most 500 characters. The proposal comes from the model, which
+  may have taken it from text it read; the person accepting it is the only check on its content.
+  Accepting writes to the context file at the repository root only. There is no user-wide
+  memory, and no way to edit or expire an accepted fact other than editing the file.
 

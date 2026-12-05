@@ -11,6 +11,8 @@ import tempfile
 from .compaction import Compaction
 from .context import ContextFiles
 from .loop import Agent
+from .memory import Inbox, memory_tool
+from .models import ModelError, make_model
 from .policies import CostCap, MalformedCap, RepeatCap, TimeCap, TurnCap
 from .actionlog import ActionLog, verify
 from .policy import DEFAULT_POLICY, Policy, load_rules
@@ -64,12 +66,30 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
     compaction = Compaction()
     policy = build_policy(cwd, mode, user_dir, ask)
     box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox)
-    return Agent(model=model, tools=builtin_tools(cwd, box, policy.network_allowed),
+    tools = builtin_tools(cwd, box, policy.network_allowed)
+    if user_dir is not None:   # proposals need somewhere outside the work tree to wait for review
+        tools["propose_memory"] = memory_tool(Inbox(user_dir), cwd)
+    return Agent(model=model, tools=tools,
                  system=SYSTEM.format(cwd=cwd, context=context.initial()).rstrip(),
                  policies=[TurnCap(max_turns), CostCap(max_cost), TimeCap(max_seconds), MalformedCap(),
                            RepeatCap(ask=ask_continue), compaction],
                  finish_check=(lambda: run_check(box, check)) if check else None,
                  context=context, compaction=compaction, gate=policy.check, log=log)
+
+
+def review_memory(inbox: Inbox, args) -> int:
+    try:
+        if args.memory_accept is not None:
+            print(f"added to {inbox.accept(args.memory_accept)}")
+        elif args.memory_reject is not None:
+            print(f"discarded: {inbox.reject(args.memory_reject)['fact']}")
+        else:
+            for entry in inbox.entries():
+                print(f"{entry['id']}\t{entry['root']}\t{entry['fact']}")
+    except KeyError as error:
+        print(f"h2609: {error.args[0]}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -78,7 +98,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verify-log", metavar="FILE", help="check a run's action log and exit")
     parser.add_argument("--no-sandbox", action="store_true",
                         help="run commands without the operating system's sandbox")
-    parser.add_argument("--model", help="model id from models.json (default: its default)")
+    parser.add_argument("--model", help="model id from the model data (default: its default)")
+    parser.add_argument("--memory-list", action="store_true", help="list facts proposed for review and exit")
+    parser.add_argument("--memory-accept", type=int, metavar="ID",
+                        help="append a proposed fact to its repository's context file and exit")
+    parser.add_argument("--memory-reject", type=int, metavar="ID", help="discard a proposed fact and exit")
     parser.add_argument("--max-turns", type=int, default=50)
     parser.add_argument("--max-cost", type=float, default=5.00)
     parser.add_argument("--max-seconds", type=float, default=1800.0, help="wall-clock limit for the run")
@@ -93,6 +117,9 @@ def main(argv: list[str] | None = None) -> int:
         ok, message = verify(pathlib.Path(args.verify_log))
         print(message)
         return 0 if ok else 1
+    user_dir = pathlib.Path.home() / ".config" / "h2609"
+    if args.memory_list or args.memory_accept is not None or args.memory_reject is not None:
+        return review_memory(Inbox(user_dir), args)
     if not args.task:
         parser.error("a task is required")
     if not args.no_sandbox and platform_sandbox() is None:
@@ -101,9 +128,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
     log = ActionLog(pathlib.Path.home() / ".local" / "state" / "h2609" / "runs" / f"{stamp}-{os.getpid()}.jsonl")
-    from .anthropic_provider import AnthropicModel
-    agent = build_agent(AnthropicModel(args.model), pathlib.Path.cwd(), args.max_turns, args.max_cost,
-                        pathlib.Path.home() / ".config" / "h2609", args.mode, ask_at_terminal,
+    try:
+        model = make_model(args.model, user_dir)
+    except ModelError as error:
+        print(f"h2609: {error}", file=sys.stderr)
+        return 2
+    agent = build_agent(model, pathlib.Path.cwd(), args.max_turns, args.max_cost,
+                        user_dir, args.mode, ask_at_terminal,
                         sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
                         check=args.check,
                         ask_continue=ask_to_continue if args.mode == "default" and sys.stdin.isatty() else None)

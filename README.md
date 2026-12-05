@@ -5,10 +5,10 @@ A small coding agent harness that implements the 18 design recommendations of th
 with each recommendation traced to a requirement and a test.
 
 **Status: early.** The loop, the four tools, context files, compaction, policy rules, approval
-modes, the sandbox, the action log, run caps and the finish check exist and are tested (22 of 34
-requirements; the trace is in [the requirements](docs/requirements.md#trace)). Skills, MCP, the
-ACP server and a second model provider are not built. It has been run on a handful of small tasks
-only.
+modes, the sandbox, the action log, run caps, the finish check, per-model data, two provider
+adapters and reviewed memory exist and are tested (25 of 34 requirements; the trace is in
+[the requirements](docs/requirements.md#trace)). Skills, MCP and the ACP server are not built. It
+has been run on a handful of small tasks only.
 
 ```
 pip install -e .
@@ -19,6 +19,27 @@ Model calls go to the Anthropic API through its Python client, which finds an AP
 environment or the sign-in of the `ant` command-line tool. The default model and its limits are
 in `h2609/models.json`. Runs stop at 50 turns or a cost of 5.00 unless `--max-turns` or
 `--max-cost` say otherwise.
+
+## Models
+
+Everything that differs between models is in `h2609/models.json`. To add a model, or a server
+that speaks the OpenAI chat-completions protocol, put an entry in `~/.config/h2609/models.json`:
+
+```json
+{"models": {"my-local-model": {"provider": "openai-compatible",
+                               "base_url": "http://localhost:11434/v1",
+                               "context_window": 32000, "max_tokens": 4000}}}
+```
+
+Then run `h2609 --model my-local-model "..."`. `api_key_env` names an environment variable that
+holds a key, if the server needs one.
+
+## Memory
+
+The model can propose a durable fact with the `propose_memory` tool. A proposal waits in a review
+file and is not part of any session. `h2609 --memory-list` shows the proposals;
+`--memory-accept ID` appends one to the repository's `AGENTS.md`, and `--memory-reject ID`
+discards it.
 
 ## Caps and the finish check
 

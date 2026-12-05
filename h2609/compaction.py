@@ -52,7 +52,9 @@ class Compaction:
     count: int = 0
 
     def before_turn(self, agent) -> None:
-        if agent.context_tokens >= agent.model.context_window - self.buffer_tokens:
+        window = agent.model.context_window
+        # On a small window the fixed buffer would exceed it: keep at most a quarter free.
+        if agent.context_tokens >= window - min(self.buffer_tokens, window // 4):
             self.compact(agent)
 
     def compact(self, agent) -> bool:
