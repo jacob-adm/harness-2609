@@ -1,6 +1,7 @@
 """The agent loop: call the model, run the tool calls it returns in order, repeat."""
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -9,6 +10,9 @@ from .context import ContextFiles
 from .policies import Policy, StopRun
 from .provider import ContextOverflow, Model, Response, text
 from .tools import Tool, truncate
+from .untrusted import wrap
+
+TYPES = {"string": str, "integer": int}
 
 
 @dataclass
@@ -18,6 +22,24 @@ class Result:
     reason: str = ""
     turns: int = 0
     cost: float = 0.0
+    checked: bool | None = None  # the finish check passed (True), or none was configured (None)
+
+
+def malformed(tool: Tool | None, args) -> str:
+    """Why a tool call is not well formed, or an empty string."""
+    if tool is None:
+        return "no such tool"
+    if not isinstance(args, dict):
+        return "arguments are not an object"
+    schema = tool.schema["input_schema"]
+    missing = [name for name in schema["required"] if name not in args]
+    unknown = [name for name in args if name not in schema["properties"]]
+    wrong = [name for name, value in args.items() if name in schema["properties"]
+             and not isinstance(value, TYPES.get(schema["properties"][name].get("type"), object))]
+    if missing or unknown or wrong:
+        return "; ".join(f"{label}: {', '.join(names)}" for label, names in
+                         (("missing", missing), ("unknown", unknown), ("wrong type", wrong)) if names)
+    return ""
 
 
 @dataclass
@@ -30,10 +52,15 @@ class Agent:
     compaction: object | None = None  # reused when the provider reports an overflow
     gate: Callable[[str, dict], object] | None = None  # asked before every tool call
     log: object | None = None  # records every decision and every result
+    finish_check: Callable[[], tuple[bool, str]] | None = None  # run by the harness after a final answer
     messages: list[dict] = field(default_factory=list)
     turns: int = 0
     cost: float = 0.0
     context_tokens: int = 0
+    # Facts the loop counts and policies act on.
+    malformed_streak: int = 0   # consecutive turns with a tool call that was not well formed
+    repeat_streak: int = 0      # consecutive turns that made exactly the same tool calls
+    _last_calls: str = ""
 
     def run(self, task: str) -> Result:
         self.messages = [{"role": "user", "content": [text(task)]}]
@@ -51,16 +78,36 @@ class Agent:
                 self.messages.append({"role": "assistant", "content": response.content})
                 if response.stop_reason == "refusal":
                     return self._result("refused", response.text, "the model declined the request")
-                if not response.tool_calls:
+                if response.tool_calls:
+                    self._count(response.tool_calls)
+                    self.messages.append({"role": "user", "content": self._run_tools(response.tool_calls)})
+                    continue
+                if self.finish_check is None:
                     return self._result("answered", response.text)
-                self.messages.append({"role": "user", "content": self._run_tools(response.tool_calls)})
+                passed, output = self.finish_check()
+                if self.log is not None:
+                    self.log.record("check", "finish-check", outcome="ok" if passed else "error")
+                if passed:
+                    return self._result("answered", response.text, checked=True)
+                self.messages.append({"role": "user", "content": [text(
+                    "The task is not finished: the check command the harness ran after your answer "
+                    "failed. Its output follows.\n" + wrap(output, "finish-check"))]})
         except StopRun as stop:
             return self._result("stopped", reason=str(stop))
         except ContextOverflow:
             return self._result("error", reason="the conversation does not fit the context window after compaction")
 
-    def _result(self, status: str, answer: str = "", reason: str = "") -> Result:
-        return Result(status, answer, reason, self.turns, self.cost)
+    def _result(self, status: str, answer: str = "", reason: str = "", checked: bool | None = None) -> Result:
+        if checked is None and self.finish_check is not None:
+            checked = False
+        return Result(status, answer, reason, self.turns, self.cost, checked)
+
+    def _count(self, calls: list[dict]) -> None:
+        signature = json.dumps([[c["name"], c.get("input")] for c in calls], sort_keys=True, default=str)
+        self.repeat_streak = self.repeat_streak + 1 if signature == self._last_calls else 1
+        self._last_calls = signature
+        bad = any(malformed(self.tools.get(c["name"]), c.get("input") or {}) for c in calls)
+        self.malformed_streak = self.malformed_streak + 1 if bad else 0
 
     def _complete(self, schemas: list[dict]) -> Response:
         try:
@@ -77,8 +124,9 @@ class Agent:
             tool, args = self.tools.get(call["name"]), call.get("input") or {}
             started = False
             try:
-                if tool is None:
-                    raise KeyError(f"no tool named {call['name']}")
+                problem = malformed(tool, args)
+                if problem:
+                    raise ValueError(f"malformed call to {call['name']}: {problem}")
                 decision = self.gate(call["name"], args) if self.gate else None
                 refused = decision is not None and not decision.allowed
                 if self.log is not None:
@@ -94,10 +142,14 @@ class Agent:
                 output, failed = f"ERROR: {type(error).__name__}: {error}", True
             if self.log is not None and started:
                 self.log.record("result", call["name"], call=call["id"], outcome="error" if failed else "ok")
-            block = {"type": "tool_result", "tool_use_id": call["id"], "content": truncate(str(output))}
+            content = truncate(str(output))
+            if started:  # what a tool produced is data; what the harness says about a call is not
+                content = wrap(content, f"tool:{call['name']}")
+            block = {"type": "tool_result", "tool_use_id": call["id"], "content": content}
             if failed:
                 block["is_error"] = True
             blocks.append(block)
-            if self.context is not None and tool is not None and tool.path_arg and args.get(tool.path_arg):
+            if self.context is not None and tool is not None and tool.path_arg and isinstance(args, dict) \
+                    and args.get(tool.path_arg):
                 surfaced += self.context.touched(args[tool.path_arg])
         return blocks + [text(part) for part in surfaced]

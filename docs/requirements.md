@@ -176,8 +176,11 @@ open.
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
 | REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
+| REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`; turn and cost caps in `tests/test_harness.py` | passing |
+| REQ-32 | `tests/test_caps_check.py` `FinishCheck.test_req32_*` | passing |
+| REQ-33 | `tests/test_caps_check.py` `Markers.test_req33_*` | passing |
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
-| REQ-03, 04, 06, 08, 11, 12, 24 to 29, 31 to 33 | none yet | open |
+| REQ-03, 04, 06, 08, 11, 12, 24 to 29 | none yet | open |
 
 Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
 tests raise the overflow from a scripted model; the adapter's own detection of an overflow (it
@@ -223,3 +226,17 @@ Limits of the sandbox and log rows:
   that is changed, removed or reordered breaks the chain. Entries cut from the end leave a shorter
   valid chain; the run prints its final hash so that can be noticed, and nothing stores that hash
   for you. The log records the decision and the outcome of each call, not the command's output.
+
+Limits of the caps, finish check and marker rows:
+
+- REQ-31: the identical-call check acts before the next model call, so the third identical call
+  has already run when it fires. A call counts as malformed when it names no tool or its arguments
+  have a missing name, an unknown name or a wrong type; a response cut short by the output limit
+  is not counted.
+- REQ-32: the harness runs the check, so the model cannot skip it or misreport it. The model can
+  still change what the check tests, for example by editing a test file. The check runs inside
+  the sandbox with no network and a ten-minute limit.
+- REQ-33: the markers and the sentence in the system prompt tell the model that tool output is
+  data. They do not make a model ignore an instruction it reads there; no test here measures
+  that. Context files are not wrapped, because they are instructions by design.
+
