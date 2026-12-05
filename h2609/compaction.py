@@ -1,0 +1,82 @@
+"""Threshold compaction: keep the task and a recent tail, merge the rest into one summary."""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+from .provider import text
+
+SUMMARY_MARK = "[Summary of the earlier conversation]\n"
+PREVIOUS_MARK = "[Summary to update]\n"
+SUMMARY_SYSTEM = (
+    "You maintain the running summary of a coding agent's work. You are given the summary so "
+    "far, if any, and the part of the transcript that came after it. Return one updated summary. "
+    "Keep decisions made, files changed, commands that mattered and their outcome, and anything "
+    "unresolved. Do not drop a point from the summary so far unless the new transcript supersedes it."
+)
+# Thinking blocks are valid only in the unedited conversation that produced them,
+# so they cannot be kept once earlier messages are replaced by a summary.
+THINKING = ("thinking", "redacted_thinking")
+
+
+def estimate_tokens(system: str, messages: list[dict]) -> int:
+    return (len(system) + len(json.dumps(messages))) // 4
+
+
+def _has_tool_result(message: dict) -> bool:
+    return any(b.get("type") == "tool_result" for b in message["content"])
+
+
+def _is_summary(message: dict) -> bool:
+    first = message["content"][0] if message["content"] else {}
+    return first.get("type") == "text" and first.get("text", "").startswith(SUMMARY_MARK)
+
+
+def _transcript(messages: list[dict]) -> str:
+    lines = []
+    for message in messages:
+        for block in message["content"]:
+            if block.get("type") in THINKING:
+                continue
+            body = block.get("text") if block.get("type") == "text" else json.dumps(block)
+            lines.append(f"{message['role']}: {body[:4000]}")
+    return "\n".join(lines)
+
+
+@dataclass
+class Compaction:
+    """A policy that compacts before a turn, and the routine the loop reuses on overflow."""
+
+    buffer_tokens: int = 16_000
+    keep_tail: int = 6
+    count: int = 0
+
+    def before_turn(self, agent) -> None:
+        if agent.context_tokens >= agent.model.context_window - self.buffer_tokens:
+            self.compact(agent)
+
+    def compact(self, agent) -> bool:
+        """Replace the middle of the conversation with a merged summary. False if nothing to merge."""
+        messages = agent.messages
+        start = max(1, len(messages) - self.keep_tail)
+        # A tool result must stay with the call before it: begin the tail at an assistant message.
+        while start < len(messages) and (messages[start]["role"] != "assistant"):
+            start += 1
+        has_previous = len(messages) > 1 and _is_summary(messages[1])
+        middle = messages[2 if has_previous else 1:start]
+        if not middle:
+            return False
+        request = ""
+        if has_previous:
+            request += PREVIOUS_MARK + messages[1]["content"][0]["text"][len(SUMMARY_MARK):] + "\n\n"
+        request += "[Transcript since then]\n" + _transcript(middle)
+        reply = agent.model.complete(SUMMARY_SYSTEM, [{"role": "user", "content": [text(request)]}], [])
+        agent.cost += reply.cost
+        tail = [{"role": m["role"], "content": [b for b in m["content"] if b.get("type") not in THINKING]}
+                for m in messages[start:]]
+        agent.messages = [messages[0],
+                          {"role": "user", "content": [text(SUMMARY_MARK + reply.text)]},
+                          *tail]
+        agent.context_tokens = estimate_tokens(agent.system, agent.messages)
+        self.count += 1
+        return True
