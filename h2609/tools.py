@@ -1,0 +1,90 @@
+"""The four built-in tools: bash, read_file, write_file and search_replace."""
+from __future__ import annotations
+
+import pathlib
+import subprocess
+from dataclasses import dataclass
+from typing import Callable
+
+OUTPUT_LIMIT = 25_000
+BASH_TIMEOUT = 120
+
+
+def truncate(value: str, limit: int = OUTPUT_LIMIT) -> str:
+    return value if len(value) <= limit else value[:limit] + "\n...[truncated]"
+
+
+@dataclass
+class Tool:
+    name: str
+    description: str
+    properties: dict
+    required: list[str]
+    run: Callable[..., str]
+    path_arg: str | None = None
+
+    @property
+    def schema(self) -> dict:
+        return {
+            "name": self.name,
+            "description": self.description,
+            "input_schema": {
+                "type": "object",
+                "properties": self.properties,
+                "required": self.required,
+                "additionalProperties": False,
+            },
+        }
+
+
+def builtin_tools(workdir: pathlib.Path) -> dict[str, Tool]:
+    workdir = pathlib.Path(workdir)
+
+    def resolve(path: str) -> pathlib.Path:
+        p = pathlib.Path(path)
+        return p if p.is_absolute() else workdir / p
+
+    def bash(command: str) -> str:
+        try:
+            r = subprocess.run(command, shell=True, capture_output=True, text=True,
+                               timeout=BASH_TIMEOUT, cwd=workdir)
+        except subprocess.TimeoutExpired:
+            return f"ERROR: command timed out after {BASH_TIMEOUT} seconds"
+        return truncate(f"exit={r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}")
+
+    def read_file(path: str, offset: int = 0, limit: int = 2000) -> str:
+        lines = resolve(path).read_text(encoding="utf-8").splitlines()
+        chosen = lines[offset:offset + limit]
+        return truncate("\n".join(f"{offset + i + 1:4}: {line}" for i, line in enumerate(chosen)))
+
+    def write_file(path: str, content: str) -> str:
+        target = resolve(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        return f"wrote {len(content)} characters"
+
+    def search_replace(path: str, search: str, replace: str) -> str:
+        target = resolve(path)
+        before = target.read_text(encoding="utf-8")
+        count = before.count(search)
+        if count != 1:
+            raise ValueError(f"search string occurs {count} times; it must occur exactly once")
+        target.write_text(before.replace(search, replace, 1), encoding="utf-8")
+        return "OK"
+
+    string = {"type": "string"}
+    tools = [
+        Tool("bash", "Run a shell command in the working directory and return its exit code, "
+             "standard output and standard error.", {"command": string}, ["command"], bash),
+        Tool("read_file", "Read a text file. Lines are returned with their numbers. "
+             "offset is the number of lines to skip; limit is the number of lines to return.",
+             {"path": string, "offset": {"type": "integer"}, "limit": {"type": "integer"}},
+             ["path"], read_file, "path"),
+        Tool("write_file", "Create or overwrite a file with the given content.",
+             {"path": string, "content": string}, ["path", "content"], write_file, "path"),
+        Tool("search_replace", "Replace one exact substring of a file. The search string must "
+             "occur exactly once in the file; otherwise nothing changes and the count is reported.",
+             {"path": string, "search": string, "replace": string},
+             ["path", "search", "replace"], search_replace, "path"),
+    ]
+    return {t.name: t for t in tools}

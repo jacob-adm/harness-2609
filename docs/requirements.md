@@ -59,7 +59,7 @@ models.
 | R6 | **REQ-11** Extension scope: a skill or MCP server may contribute a context file, loaded with that extension. | An installed skill with a context file adds it to the prompt only when the skill is loaded. | Adopted |
 | R6 | **REQ-12** The model can propose durable facts for later sessions. Proposals go to a review file; a fact reaches the context file only after the user accepts it. This is the human-reviewed inbox, one of the three options R6 names. | A proposed fact is in the review file and absent from the next session's prompt. After acceptance it is present. | Adopted |
 | R7 | **REQ-13** Compaction starts when the estimated context size passes the model's context window minus a fixed buffer. The buffer is a configured number of tokens, not a percentage. | With a small configured window, compaction fires on the first request that passes window minus buffer and not on the one before. | Adopted |
-| R7 | **REQ-14** Compaction keeps the system prompt and a recent tail of messages word for word, and never splits a tool call from its result. | After compaction the last N messages are byte-identical to before, and every tool result in the kept tail has its call. | Adopted |
+| R7 | **REQ-14** Compaction keeps the system prompt, the task and a recent tail of messages word for word, except the model's thinking blocks, and never splits a tool call from its result. | After compaction the task and the tail equal the originals with thinking blocks removed, and every tool result in the kept tail has its call. | Adopted with a deviation |
 | R7 | **REQ-15** A second compaction passes the previous summary to the model to be merged. It does not summarise from scratch. | In the second compaction request, the previous summary is present and marked as the summary to update. | Adopted |
 | R7 | **REQ-16** A context-overflow error from the provider runs the same compaction routine and retries the request once. | A scripted overflow error is followed by one compaction and one retry. A second overflow ends the run with an error. | Adopted |
 | R8, R16 | **REQ-17** Code is found with deterministic tools: file-system traversal, glob and regular-expression search through `bash`. The project has no embedding model, no vector store and no index of code. | A test reads the dependency manifest and lock file and fails on any embedding or vector-store package. | Adopted with a deviation |
@@ -67,6 +67,11 @@ models.
 Deviation on R8: the recommendation lists tree-sitter symbol extraction among the deterministic
 tools to use. The first release has none. It is added as a tool under REQ-05's rule if text search
 is shown to fall short.
+
+Deviation on R7: the recommendation asks for a verbatim recent tail. The kept tail drops the
+model's thinking blocks. The model provider accepts a thinking block only in the unedited
+conversation that produced it, and compaction edits the conversation. The visible text, tool
+calls and tool results of the tail are kept word for word.
 
 ## Safety
 
@@ -144,7 +149,7 @@ and they are this project's own choices:
 | Skill scanning and quarantine (part of R14) | See the deviation under REQ-29. |
 | Sub-agents, recursive composition, context forking | R12 says to stay single-agent until parallel exploration is shown to pay. |
 | Turn-level file checkpoints and rewind | A pattern in the paper, not a recommendation. The work tree is expected to be a git repository. |
-| Presenting the client as another vendor's harness to use its subscription login | The paper records this as a pattern in one system. This project bills model calls to an API key only. |
+| Presenting the client as another vendor's harness to use its subscription login | The paper records this as a pattern in one system. This project uses the provider's own developer credentials: an API key, or the sign-in of the provider's command-line tool. |
 
 ## Trace
 
@@ -153,4 +158,22 @@ open.
 
 | Requirement | Test | State |
 |---|---|---|
-| REQ-01 to REQ-34 | none yet | open |
+| REQ-01 | `tests/test_harness.py` `Loop.test_req01_*` | passing |
+| REQ-02 | `tests/test_harness.py` `Loop.test_req02_*` | passing |
+| REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
+| REQ-07 | `tests/test_harness.py` `Tools.test_req07_*` | passing |
+| REQ-09 | `tests/test_harness.py` `Context.test_req09_*` | passing |
+| REQ-10 | `tests/test_harness.py` `Context.test_req10_*` | passing |
+| REQ-13 | `tests/test_harness.py` `Compacting.test_req13_*` | passing |
+| REQ-14 | `tests/test_harness.py` `Compacting.test_req14_*` | passing |
+| REQ-15 | `tests/test_harness.py` `Compacting.test_req15_*` | passing |
+| REQ-16 | `tests/test_harness.py` `Compacting.test_req16_*` | passing |
+| REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
+| REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
+| REQ-03, 04, 06, 08, 11, 12, 18 to 29, 31 to 34 | none yet | open |
+
+Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
+tests raise the overflow from a scripted model; the adapter's own detection of an overflow (it
+counts the rejected request's tokens) has no test. REQ-17 and REQ-30: the tests read the declared
+dependencies and the package's imports; there is no lock file yet. The model adapter has no
+automated test; it was exercised by one live run.

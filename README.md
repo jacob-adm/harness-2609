@@ -4,7 +4,20 @@ A small coding agent harness that implements the 18 design recommendations of th
 *Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents* (arXiv:2609.00006),
 with each recommendation traced to a requirement and a test.
 
-**Status: requirements only. No harness code exists yet.**
+**Status: early.** The loop, the four tools, context files and compaction exist and are tested
+(12 of 34 requirements). Approval modes, policy rules, the sandbox, the action log and the other
+requirements are not built: this version runs every command the model asks for, with no
+confirmation. Use it only in a directory you can afford to lose.
+
+```
+pip install -e .
+h2609 "The test in test_calc.py fails. Fix the bug and confirm the test passes."
+```
+
+Model calls go to the Anthropic API through its Python client, which finds an API key in the
+environment or the sign-in of the `ant` command-line tool. The default model and its limits are
+in `h2609/models.json`. Runs stop at 50 turns or a cost of 5.00 unless `--max-turns` or
+`--max-cost` say otherwise.
 
 - [Requirements](docs/requirements.md): one requirement and acceptance test per recommendation,
   with every deviation stated.
