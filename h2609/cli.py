@@ -11,16 +11,17 @@ import tempfile
 from .compaction import Compaction
 from .context import ContextFiles
 from .loop import Agent
-from .policies import CostCap, TurnCap
+from .policies import CostCap, MalformedCap, RepeatCap, TimeCap, TurnCap
 from .actionlog import ActionLog, verify
 from .policy import DEFAULT_POLICY, Policy, load_rules
 from .sandbox import Sandbox, platform_sandbox
-from .tools import builtin_tools
+from .tools import builtin_tools, truncate
+from .untrusted import NOTICE
 
 SYSTEM = (
     "You are a coding agent working in the directory {cwd}. Use the tools to carry out the task. "
     "Check your work by running it. When the task is complete, reply with a short account of what "
-    "you did and what you verified, and call no tool.\n\n{context}"
+    "you did and what you verified, and call no tool.\n\n" + NOTICE + "\n\n{context}"
 )
 
 
@@ -34,6 +35,17 @@ def ask_at_terminal(tool: str, args: dict) -> str:
     return {"y": "yes", "yes": "yes", "a": "always", "always": "always"}.get(reply, "no")
 
 
+def run_check(box: Sandbox, command: str) -> tuple[bool, str]:
+    """Run the finish check inside the sandbox, with no network. It passes when it exits with 0."""
+    done = box.run(command, network=False, timeout=600)
+    return done.returncode == 0, truncate(f"exit={done.returncode}\nstdout:\n{done.stdout}\nstderr:\n{done.stderr}")
+
+
+def ask_to_continue() -> bool:
+    print("\nThe model has made the same tool call three times in a row.", file=sys.stderr)
+    return input("Let it continue? [y]es / [n]o: ").strip().lower() in ("y", "yes")
+
+
 def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Path | None = None,
                  ask=None) -> Policy:
     """Built-in rules plus the user's policy file. Mode and rules are fixed from here on."""
@@ -45,7 +57,8 @@ def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Pat
 
 def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float = 5.00,
                 user_dir: pathlib.Path | None = None, mode: str = "default", ask=None,
-                sandbox: bool = True, log: ActionLog | None = None) -> Agent:
+                sandbox: bool = True, log: ActionLog | None = None, max_seconds: float = 1800.0,
+                check: str | None = None, ask_continue=None) -> Agent:
     """Assemble an agent. The sandbox is on unless the caller turns it off."""
     context = ContextFiles(cwd, user_dir)
     compaction = Compaction()
@@ -53,7 +66,9 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
     box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox)
     return Agent(model=model, tools=builtin_tools(cwd, box, policy.network_allowed),
                  system=SYSTEM.format(cwd=cwd, context=context.initial()).rstrip(),
-                 policies=[TurnCap(max_turns), CostCap(max_cost), compaction],
+                 policies=[TurnCap(max_turns), CostCap(max_cost), TimeCap(max_seconds), MalformedCap(),
+                           RepeatCap(ask=ask_continue), compaction],
+                 finish_check=(lambda: run_check(box, check)) if check else None,
                  context=context, compaction=compaction, gate=policy.check, log=log)
 
 
@@ -66,6 +81,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", help="model id from models.json (default: its default)")
     parser.add_argument("--max-turns", type=int, default=50)
     parser.add_argument("--max-cost", type=float, default=5.00)
+    parser.add_argument("--max-seconds", type=float, default=1800.0, help="wall-clock limit for the run")
+    parser.add_argument("--check", metavar="COMMAND",
+                        help="a command the harness runs after the model's final answer; the run "
+                             "ends as done only if it exits with 0")
     parser.add_argument("--mode", choices=["plan", "default", "bypass"], default="default",
                         help="plan: no changes; default: ask before what no rule allows; "
                              "bypass: no questions, floor rules still apply")
@@ -85,14 +104,17 @@ def main(argv: list[str] | None = None) -> int:
     from .anthropic_provider import AnthropicModel
     agent = build_agent(AnthropicModel(args.model), pathlib.Path.cwd(), args.max_turns, args.max_cost,
                         pathlib.Path.home() / ".config" / "h2609", args.mode, ask_at_terminal,
-                        sandbox=not args.no_sandbox, log=log)
+                        sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
+                        check=args.check,
+                        ask_continue=ask_to_continue if args.mode == "default" and sys.stdin.isatty() else None)
     result = agent.run(args.task)
     if result.text:
         print(result.text)
-    print(f"[{result.status}{': ' + result.reason if result.reason else ''}; "
+    checked = {True: "; check passed", False: "; check NOT passed", None: ""}[result.checked]
+    print(f"[{result.status}{': ' + result.reason if result.reason else ''}{checked}; "
           f"{result.turns} turns; cost {result.cost:.4f}]", file=sys.stderr)
     print(f"[action log: {log.path}; {log.seq} entries; final hash {log.last}]", file=sys.stderr)
-    return 0 if result.status == "answered" else 2
+    return 0 if result.status == "answered" and result.checked is not False else 2
 
 
 if __name__ == "__main__":

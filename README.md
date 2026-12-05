@@ -5,8 +5,10 @@ A small coding agent harness that implements the 18 design recommendations of th
 with each recommendation traced to a requirement and a test.
 
 **Status: early.** The loop, the four tools, context files, compaction, policy rules, approval
-modes, the sandbox and the action log exist and are tested (19 of 34 requirements; the trace is in
-[the requirements](docs/requirements.md#trace)). It has been run on a handful of small tasks only.
+modes, the sandbox, the action log, run caps and the finish check exist and are tested (22 of 34
+requirements; the trace is in [the requirements](docs/requirements.md#trace)). Skills, MCP, the
+ACP server and a second model provider are not built. It has been run on a handful of small tasks
+only.
 
 ```
 pip install -e .
@@ -17,6 +19,23 @@ Model calls go to the Anthropic API through its Python client, which finds an AP
 environment or the sign-in of the `ant` command-line tool. The default model and its limits are
 in `h2609/models.json`. Runs stop at 50 turns or a cost of 5.00 unless `--max-turns` or
 `--max-cost` say otherwise.
+
+## Caps and the finish check
+
+A run stops at 50 turns, a cost of 5.00, 30 minutes, three malformed tool calls in a row, or the
+same tool call three times in a row (in default mode at a terminal it asks before stopping).
+`--max-turns`, `--max-cost` and `--max-seconds` change the first three.
+
+`--check COMMAND` names a command the harness runs itself after the model's final answer. The run
+ends as done only if the command exits with 0. If it fails, its output goes back to the model and
+the run continues within the caps:
+
+```
+h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the bug."
+```
+
+Output from tools is wrapped in `<untrusted-content>` markers before the model sees it, and a
+marker inside the output is neutralised.
 
 ## Sandbox and log
 
