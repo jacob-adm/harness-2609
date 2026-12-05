@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 from .compaction import estimate_tokens
 from .context import ContextFiles
@@ -27,6 +28,7 @@ class Agent:
     policies: list[Policy] = field(default_factory=list)
     context: ContextFiles | None = None
     compaction: object | None = None  # reused when the provider reports an overflow
+    gate: Callable[[str, dict], object] | None = None  # asked before every tool call
     messages: list[dict] = field(default_factory=list)
     turns: int = 0
     cost: float = 0.0
@@ -75,6 +77,9 @@ class Agent:
             try:
                 if tool is None:
                     raise KeyError(f"no tool named {call['name']}")
+                decision = self.gate(call["name"], args) if self.gate else None
+                if decision is not None and not decision.allowed:
+                    raise PermissionError(f"refused by rule {decision.rule}: {decision.reason}")
                 output, failed = tool.run(**args), False
             except Exception as error:  # the model is told what went wrong and can try again
                 output, failed = f"ERROR: {type(error).__name__}: {error}", True

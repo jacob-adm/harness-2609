@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "harness-2609"
 version = "0.0.1"
 description = "Coding agent harness that implements the design recommendations of arXiv 2609.00006"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = ["anthropic>=2.17,<3"]
 
 [project.scripts]
@@ -16,4 +16,4 @@ h2609 = "h2609.cli:main"
 packages = ["h2609"]
 
 [tool.setuptools.package-data]
-h2609 = ["models.json"]
+h2609 = ["models.json", "default_policy.toml"]

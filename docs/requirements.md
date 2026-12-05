@@ -169,11 +169,35 @@ open.
 | REQ-15 | `tests/test_harness.py` `Compacting.test_req15_*` | passing |
 | REQ-16 | `tests/test_harness.py` `Compacting.test_req16_*` | passing |
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
+| REQ-18 | `tests/test_policy.py` `Modes.test_req18_*` | passing |
+| REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
+| REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*` | passing |
+| REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
 | REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
-| REQ-03, 04, 06, 08, 11, 12, 18 to 29, 31 to 34 | none yet | open |
+| REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
+| REQ-03, 04, 06, 08, 11, 12, 20, 21, 24 to 29, 31 to 33 | none yet | open |
 
 Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
 tests raise the overflow from a scripted model; the adapter's own detection of an overflow (it
 counts the rejected request's tokens) has no test. REQ-17 and REQ-30: the tests read the declared
 dependencies and the package's imports; there is no lock file yet. The model adapter has no
 automated test; it was exercised by one live run.
+
+Limits of the policy rows, which the tests do not hide:
+
+- Rules judge the text of a command and the path of a file. A program started through an
+  interpreter (`python3 -c ...`, a script the model wrote) is not inspected. The rules are not a
+  security boundary; the sandbox of REQ-20 is meant to be one, and it is not built yet.
+- REQ-34: the reader handles quoting, separators, pipes, subshells, command substitution and a
+  fixed list of wrappers. A here-document, `eval`, `source` and a command word computed at run
+  time are reported as unreadable: asked about in default mode, refused in plan and bypass
+  mode. In bypass mode this refuses some harmless commands.
+- REQ-19: there is no web tool, so the URL scope applies to URLs among the words of a `bash`
+  command. The four levels are tool-wide and tool-specific rules in a file, session rules, and
+  the answer of the person asked.
+- REQ-22: rules come from the built-in file and one user file. A policy file inside the project
+  is not read, because a repository could then grant itself permissions.
+- REQ-23: the floor refuses file-tool writes to the user policy file and to `~/.ssh`. A `bash`
+  command can still write there until the sandbox exists. The tests show that the mode and the
+  rules cannot be reassigned and that instructions in a context file and in tool output change
+  nothing; they cannot show that no other path exists.
