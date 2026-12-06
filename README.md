@@ -124,8 +124,8 @@ is asked about in default mode and refused in the other two.
 
 - [Requirements](docs/requirements.md): one requirement and acceptance test per recommendation,
   with every deviation stated.
-- [Side by side with two minimal harnesses](docs/comparison.md): what Mini-SWE-Agent and Pi
-  already do, and what this project adds.
+- [Side by side with two minimal harnesses](docs/comparison.md): what Mini-SWE-Agent, Pi
+  and this project each did on one task with one model, and what this project adds.
 
 ## Attribution
 
