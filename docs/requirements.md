@@ -41,7 +41,7 @@ A requirement is done only when its test exists and passes. Until then its row i
 |---|---|---|---|
 | R3 | **REQ-05** The built-in tool surface is `bash`, `read_file`, `write_file` and `search_replace`, as in the paper's Listing 3. A further built-in tool is added only with a recorded failure that motivated it. | The tool registry lists exactly these four built-in tools. Each later built-in tool has an entry in `docs/tool-additions.md` naming the observed failure. | Adopted with a deviation |
 | R4 | **REQ-06** When the number of tools offered to the model would exceed 15, tools beyond the built-in four are not placed in the prompt. The model is given a search tool that returns matching tool definitions on demand. | With 20 external tools configured, the first model request carries the four built-in tools and the search tool only. A search for a tool's name returns its definition, and the next request can call it. With 10 external tools configured, all are in the first request. | Adopted |
-| R5 | **REQ-07** `search_replace` replaces an exact substring that occurs exactly once in the file. Zero or several occurrences is an error that states the count. No tool takes a line number as the place to edit. Per-model data can turn on a cascade that runs only after an exact search finds nothing: spacing ignored, then indentation ignored too. Each stage needs exactly one match. | Unique match: the file changes. No match and double match: the file is unchanged and the error states the count. No tool schema has a line-number parameter for edits. For a model whose data says `"edit_match": "fuzzy"`, recorded edits that failed on whitespace alone land once, with the file's indentation; an ambiguous one changes nothing. The same edits fail for a model with exact matching. | Adopted |
+| R5 | **REQ-07** `search_replace` replaces an exact substring that occurs exactly once in the file. Zero or several occurrences is an error that states the count. No tool takes a line number as the place to edit. Line endings outside the edit stay as they are. Per-model data can turn on a cascade that runs only after an exact search finds nothing: spacing ignored, then indentation ignored too. Each stage needs exactly one match. | Unique match: the file changes. No match and double match: the file is unchanged and the error states the count. No tool schema has a line-number parameter for edits. For a model whose data says `"edit_match": "fuzzy"`, recorded edits that failed on whitespace alone land once, with the file's indentation; an ambiguous one changes nothing. The same edits fail for a model with exact matching. | Adopted |
 | R17 | **REQ-08** No built-in tool wraps a single endpoint of an outside service. Outside services are reached through MCP servers the user configures. | The tools the harness itself offers are the fixed list of REQ-05 plus `tool_search` (REQ-06), `propose_memory` (REQ-12) and `load_skill` (REQ-27). The package has no client for a third-party service other than model providers. | Adopted |
 
 Deviation on R3: the recommendation says to begin with a `bash` tool alone and add
@@ -175,12 +175,12 @@ open.
 | REQ-04 | `tests/test_models_memory.py` `Contract.test_req04_*`, `GenericAdapter.test_req04_*` | passing |
 | REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
 | REQ-06 | `tests/test_skills_deferred.py` `Deferred.test_req06_*` | passing |
-| REQ-07 | `tests/test_harness.py` `Tools.test_req07_*`, `tests/test_fuzzy_edit.py` `FuzzyEdit.test_req07_*` | passing |
+| REQ-07 | `tests/test_harness.py` `Tools.test_req07_*`, `tests/test_fuzzy_edit.py` `FuzzyEdit.test_req07_*`, `tests/test_endings.py` `LineEndings.test_req07_*` | passing |
 | REQ-08 | `tests/test_mcp.py` `NoServiceTools.test_req08_*` | passing |
 | REQ-09 | `tests/test_harness.py` `Context.test_req09_*` | passing |
 | REQ-10 | `tests/test_harness.py` `Context.test_req10_*` | passing |
 | REQ-11 | `tests/test_skills_deferred.py` `Skills.test_req11_*`, `tests/test_mcp.py` `ServerContext.test_req11_*` | passing |
-| REQ-12 | `tests/test_models_memory.py` `Memory.test_req12_*` | passing |
+| REQ-12 | `tests/test_models_memory.py` `Memory.test_req12_*`, `tests/test_endings.py` `LineEndings.test_req12_*` | passing |
 | REQ-13 | `tests/test_harness.py` `Compacting.test_req13_*` | passing |
 | REQ-14 | `tests/test_harness.py` `Compacting.test_req14_*` | passing |
 | REQ-15 | `tests/test_harness.py` `Compacting.test_req15_*` | passing |
