@@ -39,10 +39,17 @@ A requirement is done only when its test exists and passes. Until then its row i
 
 | Rec. | Requirement | Acceptance test | Status |
 |---|---|---|---|
-| R3 | **REQ-05** The built-in tool surface is `bash`, `read_file`, `write_file` and `search_replace`, as in the paper's Listing 3. A further built-in tool is added only with a recorded failure that motivated it. | The tool registry lists exactly these four built-in tools. Each later built-in tool has an entry in `docs/tool-additions.md` naming the observed failure. | Adopted |
+| R3 | **REQ-05** The built-in tool surface is `bash`, `read_file`, `write_file` and `search_replace`, as in the paper's Listing 3. A further built-in tool is added only with a recorded failure that motivated it. | The tool registry lists exactly these four built-in tools. Each later built-in tool has an entry in `docs/tool-additions.md` naming the observed failure. | Adopted with a deviation |
 | R4 | **REQ-06** When the number of tools offered to the model would exceed 15, tools beyond the built-in four are not placed in the prompt. The model is given a search tool that returns matching tool definitions on demand. | With 20 external tools configured, the first model request carries the four built-in tools and the search tool only. A search for a tool's name returns its definition, and the next request can call it. With 10 external tools configured, all are in the first request. | Adopted |
 | R5 | **REQ-07** `search_replace` replaces an exact substring that occurs exactly once in the file. Zero or several occurrences is an error that states the count. No tool takes a line number as the place to edit. | Unique match: the file changes. No match and double match: the file is unchanged and the error states the count. No tool schema has a line-number parameter for edits. | Adopted with a deviation |
 | R17 | **REQ-08** No built-in tool wraps a single endpoint of an outside service. Outside services are reached through MCP servers the user configures. | The tools the harness itself offers are the fixed list of REQ-05 plus `tool_search` (REQ-06), `propose_memory` (REQ-12) and `load_skill` (REQ-27). The package has no client for a third-party service other than model providers. | Adopted |
+
+Deviation on R3: the recommendation says to begin with a `bash` tool alone and add
+`read_file`, `write_file` and `search_replace` when observed failures call for them. This
+project begins with all four, as the paper's own Listing 3 does. No failure was recorded to
+justify the three file tools. They are kept because the policy (REQ-19), the sandbox limits on
+file tools (REQ-20) and nested context files (REQ-10) need to know which file a call touches,
+which a free-form `bash` command does not say reliably.
 
 Deviation on R5: the recommendation asks for exact matching for frontier models and a fuzzy
 cascade for open or weaker models. The first release has exact matching only. A fuzzy cascade is

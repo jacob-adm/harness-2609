@@ -5,7 +5,7 @@ A small coding agent harness that implements the 18 design recommendations of th
 with each recommendation traced to a requirement and a test.
 
 **Status: early.** All 34 requirements derived from the paper have a passing acceptance test
-(the trace, with the limits of each, is in [the requirements](docs/requirements.md#trace)). Four
+(the trace, with the limits of each, is in [the requirements](docs/requirements.md#trace)). Six
 recommendations are adopted with a stated deviation. The harness has been run on a handful of
 small tasks only: nothing here measures how well it solves real ones.
 
@@ -124,6 +124,9 @@ is asked about in default mode and refused in the other two.
 
 - [Requirements](docs/requirements.md): one requirement and acceptance test per recommendation,
   with every deviation stated.
+- [Paper map](docs/paper-map.md): each recommendation of Section 16, clause by clause, quoted
+  word for word next to the code and tests that answer it. A test checks the quotations against
+  [the verbatim text](docs/paper-section16.md) and checks that every named file and test exists.
 - [Side by side with two minimal harnesses](docs/comparison.md): what Mini-SWE-Agent, Pi
   and this project each did on one task with one model, and what this project adds.
 
@@ -136,6 +139,7 @@ The recommendations are from:
 > [arXiv:2609.00006v1](https://arxiv.org/abs/2609.00006), July 2026.
 > Licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-This project paraphrases the recommendations and adapts the paper's Listing 3. It is an
+This project quotes Section 16 word for word in docs/paper-section16.md, paraphrases the
+recommendations in its requirements and adapts the paper's Listing 3. It is an
 independent implementation, not affiliated with or endorsed by the authors. Errors in reading the
 paper are this project's own.
