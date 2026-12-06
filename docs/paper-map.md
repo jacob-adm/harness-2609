@@ -51,7 +51,7 @@ deleting a mapped test fails the suite and names the row.
 | R7.3 | "merge summaries incrementally rather than re-summarizing" | REQ-15 | h2609/compaction.py | test_harness.Compacting.test_req15_* |
 | R7.4 | "wire the same routine to fire reactively on overflow" | REQ-16 | h2609/compaction.py, h2609/loop.py | test_harness.Compacting.test_req16_*, test_models_memory.GenericAdapter.test_req04_an_overflow_error_* |
 | R8.1 | "Do not build RAG over code." | REQ-17 | pyproject.toml | test_harness.Dependencies.test_req17_req30_* |
-| R8.2 | "Use ripgrep, glob, tree-sitter symbol extraction, and file-system traversal instead." | Deviation (REQ-17): ripgrep, glob and traversal through `bash`; no tree-sitter tool | h2609/tools.py | test_harness.Tools.test_req05_bash_* |
+| R8.2 | "Use ripgrep, glob, tree-sitter symbol extraction, and file-system traversal instead." | Deviation (REQ-17): ripgrep, glob and traversal through `bash`; no tree-sitter tool (a prototype was tested and dropped) | h2609/tools.py | test_harness.Tools.test_req05_bash_* |
 | R9.1 | "implement a three-mode approval system (PLAN / DEFAULT / YOLO)" | REQ-18 | h2609/policy.py | test_policy.Modes.test_req18_* |
 | R9.2 | "with permission-scope patterns" | REQ-19 | h2609/policy.py, h2609/default_policy.toml | test_policy.Scopes.* |
 | R10.1 | "implement OS-level sandboxing" | Deviation (REQ-20): macOS and Linux, no Windows | h2609/sandbox.py | test_sandbox_log.RealSandbox.test_req20_*, test_sandbox_log.SandboxSetup.test_req20_* |
@@ -92,6 +92,6 @@ Five clauses are not fully met. Each is stated as a deviation in requirements.md
 |---|---|
 | R3.1 | The harness starts with four tools, not with `bash` alone. |
 | R7.2 | The kept tail drops the model's thinking blocks. |
-| R8.2 | No tree-sitter symbol extraction. |
+| R8.2 | No tree-sitter symbol extraction. [A prototype was tested and dropped](symbol-search.md). |
 | R10.1 | No Windows sandbox. |
 | R14.4 | No scanning or quarantine of skills. |

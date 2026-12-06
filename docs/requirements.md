@@ -76,8 +76,9 @@ default, and every built-in model entry uses it.
 | R8, R16 | **REQ-17** Code is found with deterministic tools: file-system traversal, glob and regular-expression search through `bash`. The project has no embedding model, no vector store and no index of code. | A test reads the dependency manifest and lock file and fails on any embedding or vector-store package. | Adopted with a deviation |
 
 Deviation on R8: the recommendation lists tree-sitter symbol extraction among the deterministic
-tools to use. The first release has none. It is added as a tool under REQ-05's rule if text search
-is shown to fall short.
+tools to use. This project has none. R3 and REQ-05 add a tool only for an observed failure that it
+repairs, so a tree-sitter tool was built as a prototype and tested. It did not reach the mark set
+for it and was dropped. [The symbol search test](symbol-search.md) has the numbers and their limits.
 
 Deviation on R7: the recommendation asks for a verbatim recent tail. The kept tail drops the
 model's thinking blocks. The model provider accepts a thinking block only in the unedited

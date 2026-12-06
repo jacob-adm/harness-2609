@@ -132,6 +132,7 @@ is asked about in default mode and refused in the other two.
 - [Paper map](docs/paper-map.md): each recommendation of Section 16, clause by clause, quoted
   word for word next to the code and tests that answer it. A test checks the quotations against
   [the verbatim text](docs/paper-section16.md) and checks that every named file and test exists.
+- [Symbol search test](docs/symbol-search.md): why there is no tree-sitter tool, with the numbers.
 - [Side by side with two minimal harnesses](docs/comparison.md): what Mini-SWE-Agent, Pi
   and this project each did on one task with one model, and what this project adds.
 
