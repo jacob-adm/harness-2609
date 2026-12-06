@@ -11,6 +11,7 @@ import tempfile
 from .compaction import Compaction
 from .context import ContextFiles
 from .loop import Agent
+from . import mcp
 from .memory import Inbox, memory_tool
 from .models import ModelError, make_model
 from .deferred import offer
@@ -62,7 +63,8 @@ def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Pat
 def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float = 5.00,
                 user_dir: pathlib.Path | None = None, mode: str = "default", ask=None,
                 sandbox: bool = True, log: ActionLog | None = None, max_seconds: float = 1800.0,
-                check: str | None = None, ask_continue=None, external: dict | None = None) -> Agent:
+                check: str | None = None, ask_continue=None, external: dict | None = None,
+                servers: list | None = None) -> Agent:
     """Assemble an agent. The sandbox is on unless the caller turns it off."""
     context = ContextFiles(cwd, user_dir)
     compaction = Compaction()
@@ -77,7 +79,8 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
     offer(tools, external or {})   # all external tools, or a search tool when there are too many
     system = SYSTEM.format(cwd=cwd, context=context.initial()).rstrip()
     return Agent(model=model, tools=tools,
-                 system="\n\n".join(part for part in (system, prompt_section(skills)) if part),
+                 system="\n\n".join(part for part in (system, prompt_section(skills),
+                                                        mcp.prompt_section(servers or [])) if part),
                  policies=[TurnCap(max_turns), CostCap(max_cost), TimeCap(max_seconds), MalformedCap(),
                            RepeatCap(ask=ask_continue), compaction],
                  finish_check=(lambda: run_check(box, check)) if check else None,
@@ -158,12 +161,22 @@ def main(argv: list[str] | None = None) -> int:
     except ModelError as error:
         print(f"h2609: {error}", file=sys.stderr)
         return 2
+    try:
+        servers, external = mcp.connect(user_dir / "mcp.json",
+                                        lambda message: print(f"h2609: {message}", file=sys.stderr))
+    except mcp.McpError as error:
+        print(f"h2609: {error}", file=sys.stderr)
+        return 2
     agent = build_agent(model, pathlib.Path.cwd(), args.max_turns, args.max_cost,
                         user_dir, args.mode, ask_at_terminal,
                         sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
-                        check=args.check,
+                        check=args.check, external=external, servers=servers,
                         ask_continue=ask_to_continue if args.mode == "default" and sys.stdin.isatty() else None)
-    result = agent.run(args.task)
+    try:
+        result = agent.run(args.task)
+    finally:
+        for server in servers:
+            server.close()
     if result.text:
         print(result.text)
     checked = {True: "; check passed", False: "; check NOT passed", None: ""}[result.checked]

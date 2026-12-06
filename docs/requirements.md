@@ -42,7 +42,7 @@ A requirement is done only when its test exists and passes. Until then its row i
 | R3 | **REQ-05** The built-in tool surface is `bash`, `read_file`, `write_file` and `search_replace`, as in the paper's Listing 3. A further built-in tool is added only with a recorded failure that motivated it. | The tool registry lists exactly these four built-in tools. Each later built-in tool has an entry in `docs/tool-additions.md` naming the observed failure. | Adopted |
 | R4 | **REQ-06** When the number of tools offered to the model would exceed 15, tools beyond the built-in four are not placed in the prompt. The model is given a search tool that returns matching tool definitions on demand. | With 20 external tools configured, the first model request carries the four built-in tools and the search tool only. A search for a tool's name returns its definition, and the next request can call it. With 10 external tools configured, all are in the first request. | Adopted |
 | R5 | **REQ-07** `search_replace` replaces an exact substring that occurs exactly once in the file. Zero or several occurrences is an error that states the count. No tool takes a line number as the place to edit. | Unique match: the file changes. No match and double match: the file is unchanged and the error states the count. No tool schema has a line-number parameter for edits. | Adopted with a deviation |
-| R17 | **REQ-08** No built-in tool wraps a single endpoint of an outside service. Outside services are reached through MCP servers the user configures. | The built-in tool list is the fixed list of REQ-05 plus the search tool of REQ-06. The package has no client for a third-party service other than model providers. | Adopted |
+| R17 | **REQ-08** No built-in tool wraps a single endpoint of an outside service. Outside services are reached through MCP servers the user configures. | The tools the harness itself offers are the fixed list of REQ-05 plus `tool_search` (REQ-06), `propose_memory` (REQ-12) and `load_skill` (REQ-27). The package has no client for a third-party service other than model providers. | Adopted |
 
 Deviation on R5: the recommendation asks for exact matching for frontier models and a fuzzy
 cascade for open or weaker models. The first release has exact matching only. A fuzzy cascade is
@@ -165,8 +165,10 @@ open.
 | REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
 | REQ-06 | `tests/test_skills_deferred.py` `Deferred.test_req06_*` | passing |
 | REQ-07 | `tests/test_harness.py` `Tools.test_req07_*` | passing |
+| REQ-08 | `tests/test_mcp.py` `NoServiceTools.test_req08_*` | passing |
 | REQ-09 | `tests/test_harness.py` `Context.test_req09_*` | passing |
 | REQ-10 | `tests/test_harness.py` `Context.test_req10_*` | passing |
+| REQ-11 | `tests/test_skills_deferred.py` `Skills.test_req11_*`, `tests/test_mcp.py` `ServerContext.test_req11_*` | passing |
 | REQ-12 | `tests/test_models_memory.py` `Memory.test_req12_*` | passing |
 | REQ-13 | `tests/test_harness.py` `Compacting.test_req13_*` | passing |
 | REQ-14 | `tests/test_harness.py` `Compacting.test_req14_*` | passing |
@@ -180,14 +182,14 @@ open.
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
 | REQ-27 | `tests/test_skills_deferred.py` `Skills.test_req27_*` | passing |
+| REQ-28 | `tests/test_mcp.py` `Client.test_req28_*` | passing |
 | REQ-29 | `tests/test_skills_deferred.py` `Trust.test_req29_*` | passing |
 | REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
 | REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`; turn and cost caps in `tests/test_harness.py` | passing |
 | REQ-32 | `tests/test_caps_check.py` `FinishCheck.test_req32_*` | passing |
 | REQ-33 | `tests/test_caps_check.py` `Markers.test_req33_*` | passing |
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
-| REQ-11 | `tests/test_skills_deferred.py` `Skills.test_req11_*` covers skills; nothing covers MCP servers yet | open |
-| REQ-08, 24 to 26, 28 | none yet | open |
+| REQ-24 to 26 | none yet | open |
 
 Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
 tests raise the overflow from a scripted model; the adapter's own detection of an overflow (it
@@ -282,4 +284,24 @@ Limits of the deferred loading and skill rows:
   offered from the next session on. There is no scanning and no quarantine (the deviation above).
 - REQ-29: a loaded skill's text reaches the model as instructions, not inside
   untrusted-content markers. That is the meaning of trusting the directory.
+
+Limits of the MCP rows:
+
+- REQ-28: the client speaks the standard input and output transport only, protocol version
+  2025-06-18. It implements initialize, tools/list and tools/call. It does not implement the HTTP
+  transport, resources, prompts, sampling, elicitation, authorisation or tool-list change
+  notifications. A request a server sends to the client is answered with an error.
+- REQ-28: the automated tests run against a small server in the test directory. The client was
+  also run once by hand against a server built with the official Python SDK (version 2.3.0).
+- REQ-28: a server process is started by the harness with the user's privileges and is not inside
+  the sandbox. What a server does when its tool is called is outside the harness's control. The
+  policy decides whether a call is made, and the log records it. No default rule allows a server
+  tool: in default mode each call is asked about, in plan mode it is refused.
+- REQ-28: servers are read from `mcp.json` in the user's configuration directory only. Only text
+  content from a tool result reaches the model; other content types are named, not shown.
+- REQ-11: an MCP server's contribution is the `instructions` field of its initialize answer, cut
+  at 2,000 characters and placed in the prompt for as long as the server is connected. It is the
+  server's own text and the user chose to configure the server; it is not wrapped as untrusted.
+- REQ-08: the wording of this requirement's test was changed in this revision to name the three
+  harness tools added since it was written.
 
