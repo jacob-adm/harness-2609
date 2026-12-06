@@ -49,7 +49,7 @@ class Caps(Workdir):
         agent, model = self.agent(bad, [MalformedCap(3)])
         result = agent.run("task")
         self.assertEqual((result.status, result.reason, result.turns),
-                         ("stopped", "3 consecutive malformed tool calls", 3))
+                         ("stopped", "3 consecutive malformed responses", 3))
         replies = [r["messages"][-1]["content"][0] for r in model.requests[1:]]
         self.assertIn("no such tool", replies[0]["content"])
         self.assertIn("missing: path; unknown: file", replies[1]["content"])
@@ -59,6 +59,25 @@ class Caps(Workdir):
         bad = lambda n: call(n, "no_such_tool", x="1")
         agent, _ = self.agent([bad(1), bad(2), call(3), bad(4), bad(5), answer()], [MalformedCap(3)])
         self.assertEqual(agent.run("task").status, "answered")
+
+    def test_req31_an_empty_or_cut_off_message_is_not_an_answer(self):
+        for bad, reason in ((Response([]), "was empty"), (Response([text(" \n")]), "was empty"),
+                            (Response([text("The answer is")], "max_tokens"), "was cut off")):
+            with self.subTest(reason=reason, content=bad.content):
+                agent, model = self.agent([bad, Response([text("done")])], [MalformedCap()])
+                result = agent.run("task")
+                self.assertEqual((result.status, result.text, result.turns), ("answered", "done", 2))
+                sent = model.requests[1]["messages"]
+                self.assertIn(reason, sent[-1]["content"][0]["text"])
+                self.assertTrue(all(m["content"] and all(b.get("text", "x").strip() for b in m["content"]) for m in sent))
+
+    def test_req31_three_empty_messages_stop_the_run_and_the_check_is_not_run(self):
+        checks = []
+        agent, _ = self.agent([Response([])] * 4, [MalformedCap()],
+                              finish_check=lambda: checks.append(1) or (True, ""))
+        result = agent.run("task")
+        self.assertEqual((result.status, result.reason, result.turns), ("stopped", "3 consecutive malformed responses", 3))
+        self.assertEqual(checks, [])
 
     def test_req31_malformed_reports_each_kind_of_fault(self):
         tool = builtin_tools(self.dir)["read_file"]

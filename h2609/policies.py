@@ -52,12 +52,12 @@ class TimeCap:
 
 @dataclass
 class MalformedCap:
-    """Stops the run after ``limit`` consecutive turns with a tool call that was not well formed."""
+    """Stops the run after ``limit`` consecutive responses that were malformed, empty or cut off."""
     limit: int = 3
 
     def before_turn(self, agent) -> None:
         if agent.malformed_streak >= self.limit:
-            raise StopRun(f"{self.limit} consecutive malformed tool calls")
+            raise StopRun(f"{self.limit} consecutive malformed responses")
 
 
 @dataclass

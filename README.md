@@ -77,8 +77,9 @@ discards it.
 
 ## Caps and the finish check
 
-A run stops at 50 turns, a cost of 5.00, 30 minutes, three malformed tool calls in a row, or the
-same tool call three times in a row (in default mode at a terminal it asks before stopping).
+A run stops at 50 turns, a cost of 5.00, 30 minutes, three malformed, empty or cut-off responses
+in a row, or the same tool call three times in a row (in default mode at a terminal it asks before
+stopping).
 `--max-turns`, `--max-cost` and `--max-seconds` change the first three.
 
 `--check COMMAND` names a command the harness runs itself after the model's final answer. The run

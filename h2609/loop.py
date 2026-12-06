@@ -63,7 +63,7 @@ class Agent:
     cost: float = 0.0
     context_tokens: int = 0
     # Facts the loop counts and policies act on.
-    malformed_streak: int = 0   # consecutive turns with a tool call that was not well formed
+    malformed_streak: int = 0   # consecutive responses that were malformed, empty or cut off
     repeat_streak: int = 0      # consecutive turns that made exactly the same tool calls
     _last_calls: str = ""
 
@@ -98,14 +98,24 @@ class Agent:
                 self.cost += response.cost
                 self.context_tokens = (response.input_tokens + response.output_tokens
                                        or estimate_tokens(self.system, self.messages))
-                self.messages.append({"role": "assistant", "content": response.content})
-                if response.text:
+                said = [b for b in response.content if b.get("type") != "text" or b["text"].strip()]
+                if said:   # providers reject an empty message
+                    self.messages.append({"role": "assistant", "content": said})
+                if response.text.strip():
                     self._tell("message", text=response.text)
                 if response.stop_reason == "refusal":
                     return self._result("refused", response.text, "the model declined the request")
                 if response.tool_calls:
                     self._count(response.tool_calls)
                     self.messages.append({"role": "user", "content": self._run_tools(response.tool_calls)})
+                    continue
+                fault = ("was cut off at the output limit" if response.stop_reason == "max_tokens" else
+                         "was empty" if not response.text.strip() else "")
+                if fault:
+                    self.malformed_streak += 1
+                    self.messages.append({"role": "user", "content": [text(
+                        f"Your last message {fault}. Call a tool to go on with the task, or give your "
+                        "final answer.")]})
                     continue
                 if self.finish_check is None:
                     return self._result("answered", response.text)

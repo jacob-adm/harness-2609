@@ -197,7 +197,7 @@ class GenericAdapter(Workdir):
     def test_req31_three_calls_in_a_row_the_server_cannot_parse_stop_the_run(self):
         model, server = self.model([self.UNPARSED] * 4)
         result = build_agent(model, self.dir, mode="bypass", sandbox=False).run("task")
-        self.assertEqual((result.status, result.reason), ("stopped", "3 consecutive malformed tool calls"))
+        self.assertEqual((result.status, result.reason), ("stopped", "3 consecutive malformed responses"))
         self.assertEqual(len(server.requests), 3)
 
     def test_req31_another_server_error_is_not_taken_for_a_malformed_call(self):
