@@ -4,11 +4,10 @@ A small coding agent harness that implements the 18 design recommendations of th
 *Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents* (arXiv:2609.00006),
 with each recommendation traced to a requirement and a test.
 
-**Status: early.** The loop, the four tools, context files, compaction, policy rules, approval
-modes, the sandbox, the action log, run caps, the finish check, per-model data, two provider
-adapters, reviewed memory, skills, deferred tool loading and an MCP client exist and are tested
-(31 of 34 requirements; the trace is in [the requirements](docs/requirements.md#trace)). The ACP
-server is not built. It has been run on a handful of small tasks only.
+**Status: early.** All 34 requirements derived from the paper have a passing acceptance test
+(the trace, with the limits of each, is in [the requirements](docs/requirements.md#trace)). Four
+recommendations are adopted with a stated deviation. The harness has been run on a handful of
+small tasks only: nothing here measures how well it solves real ones.
 
 ```
 pip install -e .
@@ -45,6 +44,12 @@ task calls for it. Skills in `~/.config/h2609/skills/` are trusted. Skills in a 
 h2609 --skills-list
 h2609 --skills-trust .h2609/skills
 ```
+
+## Editors and other hosts
+
+`h2609 --acp` serves the Agent Client Protocol on standard input and output. A client opens a
+session for a directory and sends prompts; the server reports the answer and each tool call, and
+asks the client for permission wherever default mode would ask at the terminal.
 
 ## MCP servers
 

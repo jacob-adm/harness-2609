@@ -106,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="h2609", description="Run a coding task in the current directory.")
     parser.add_argument("task", nargs="?")
     parser.add_argument("--verify-log", metavar="FILE", help="check a run's action log and exit")
+    parser.add_argument("--acp", action="store_true",
+                        help="serve the Agent Client Protocol on standard input and output")
     parser.add_argument("--no-sandbox", action="store_true",
                         help="run commands without the operating system's sandbox")
     parser.add_argument("--model", help="model id from the model data (default: its default)")
@@ -144,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
         for skill in skills:
             print(f"{skill.name}\t{'trusted' if skill.trusted else 'UNTRUSTED'}\t{skill.directory}")
         return 0
-    if not args.task:
+    if not args.task and not args.acp:
         parser.error("a task is required")
     for skill in skills:
         if not skill.trusted:
@@ -167,6 +169,19 @@ def main(argv: list[str] | None = None) -> int:
     except mcp.McpError as error:
         print(f"h2609: {error}", file=sys.stderr)
         return 2
+    if args.acp:
+        from .acp import AcpServer
+
+        def make_agent(cwd, ask):
+            return build_agent(model, cwd, args.max_turns, args.max_cost, user_dir, args.mode, ask,
+                               sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
+                               check=args.check, external=external, servers=servers)
+        try:
+            AcpServer(make_agent).serve()
+        finally:
+            for server in servers:
+                server.close()
+        return 0
     agent = build_agent(model, pathlib.Path.cwd(), args.max_turns, args.max_cost,
                         user_dir, args.mode, ask_at_terminal,
                         sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
