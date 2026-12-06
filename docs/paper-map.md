@@ -39,7 +39,7 @@ deleting a mapped test fails the suite and names the row.
 | R3.2 | "Add more tools only in response to observed failure modes." | REQ-05 | h2609/tools.py | test_harness.Tools.test_req05_* |
 | R4.1 | "When your tool count exceeds ∼15, adopt deferred tool loading." | REQ-06 | h2609/deferred.py | test_skills_deferred.Deferred.test_req06_* |
 | R5.1 | "exact unique-substring replacement for frontier models" | REQ-07 | h2609/tools.py | test_harness.Tools.test_req07_search_replace_needs_exactly_one_match |
-| R5.2 | "a fuzzy cascade for open or weaker models" | Deviation (REQ-07) | — | — |
+| R5.2 | "a fuzzy cascade for open or weaker models" | REQ-07 | h2609/fuzzy.py, h2609/models.py | test_fuzzy_edit.FuzzyEdit.test_req07_* |
 | R5.3 | "in either case handle drift at the tool, never by line numbers" | REQ-07 | h2609/tools.py | test_harness.Tools.test_req07_no_editing_tool_takes_a_line_number |
 | R6.1 | "Auto-discover hierarchical Markdown context files at project, user, and extension scopes" | REQ-09, REQ-11 | h2609/context.py, h2609/skills.py, h2609/mcp.py | test_harness.Context.test_req09_*, test_skills_deferred.Skills.test_req11_*, test_mcp.ServerContext.test_req11_* |
 | R6.2 | "read your neighbors’ filenames too" | REQ-09 | h2609/context.py | test_harness.Context.test_req09_* |
@@ -86,12 +86,11 @@ recommendation, this project follows the recommendation; requirements.md lists t
 
 ## Open clauses
 
-Six clauses are not fully met. Each is stated as a deviation in requirements.md:
+Five clauses are not fully met. Each is stated as a deviation in requirements.md:
 
 | Clause | What is missing |
 |---|---|
 | R3.1 | The harness starts with four tools, not with `bash` alone. |
-| R5.2 | No fuzzy edit cascade. |
 | R7.2 | The kept tail drops the model's thinking blocks. |
 | R8.2 | No tree-sitter symbol extraction. |
 | R10.1 | No Windows sandbox. |

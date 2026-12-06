@@ -1,0 +1,89 @@
+{
+ "model": "gpt-oss:20b (Ollama)",
+ "calls": [
+  {
+   "file": "queue.go",
+   "before": "package queue\n\nimport \"errors\"\n\ntype Queue struct {\n\titems    []string\n\tcapacity int   // 0 means no limit\n\tclosed   bool\n}\n\nfunc (q *Queue) Push(item string) error {\n\tif q.closed {\n\t\treturn errors.New(\"closed\")\n\t}\n\tif q.capacity > 0 {\n\t\tif len(q.items) >= q.capacity {\n\t\t\treturn errors.New(\"full\")\n\t\t}\n\t}\n\tq.items = append(q.items, item)\n\treturn nil\n}\n\nfunc (q *Queue) Pop() (string, error) {\n\tif len(q.items) == 0 {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\titem := q.items[0]\n\tq.items = q.items[1:]\n\treturn item, nil\n}\n",
+   "search": "if len(q.items) >= q.capacity {\n    return errors.New(\"full\")\n}",
+   "replace": "if len(q.items) >= q.capacity {\n    q.items = q.items[1:]\n}",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  },
+  {
+   "file": "queue.go",
+   "before": "package queue\n\nimport \"errors\"\n\ntype Queue struct {\n\titems    []string\n\tcapacity int   // 0 means no limit\n\tclosed   bool\n}\n\nfunc (q *Queue) Push(item string) error {\n\tif q.closed {\n\t\treturn errors.New(\"closed\")\n\t}\n\tif q.capacity > 0 {\n\t\tif len(q.items) >= q.capacity {\n        q.items = q.items[1:]\n    }\n\t\t\treturn errors.New(\"full\")\n\t\t}\n\t}\n\tq.items = append(q.items, item)\n\treturn nil\n}\n\nfunc (q *Queue) Pop() (string, error) {\n\tif len(q.items) == 0 {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\titem := q.items[0]\n\tq.items = q.items[1:]\n\treturn item, nil\n}\n",
+   "search": "if q.capacity > 0 {\n    if len(q.items) >= q.capacity {\n        return errors.New(\"full\")\n    }\n}",
+   "replace": "if q.capacity > 0 {\n    if len(q.items) >= q.capacity {\n        q.items = q.items[1:]\n    }\n}",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  },
+  {
+   "file": "queue.go",
+   "before": "package queue\n\nimport \"errors\"\n\ntype Queue struct {\n\titems    []string\n\tcapacity int   // 0 means no limit\n\tclosed   bool\n}\n\nfunc (q *Queue) Push(item string) error {\n\tif q.closed {\n\t\treturn errors.New(\"closed\")\n\t}\n\tif q.capacity > 0 {\n\t\tif len(q.items) >= q.capacity {\n\t\t\treturn errors.New(\"full\")\n\t\t}\n\t}\n\tq.items = append(q.items, item)\n\treturn nil\n}\n\nfunc (q *Queue) Pop() (string, error) {\n\tif len(q.items) == 0 {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\titem := q.items[0]\n\tq.items = q.items[1:]\n\treturn item, nil\n}\n",
+   "search": "closed",
+   "replace": "shut",
+   "error": "search string occurs 3 times; it must occur exactly once"
+  },
+  {
+   "file": "queue.go",
+   "before": "package queue\n\nimport \"errors\"\n\ntype Queue struct {\n\titems    []string\n\tcapacity int   // 0 means no limit\n\tshut   bool\n}\n\nfunc (q *Queue) Push(item string) error {\n\tif q.closed {\n\t\treturn errors.New(\"closed\")\n\t}\n\tif q.capacity > 0 {\n\t\tif len(q.items) >= q.capacity {\n\t\t\treturn errors.New(\"full\")\n\t\t}\n\t}\n\tq.items = append(q.items, item)\n\treturn nil\n}\n\nfunc (q *Queue) Pop() (string, error) {\n\tif len(q.items) == 0 {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\titem := q.items[0]\n\tq.items = q.items[1:]\n\treturn item, nil\n}\n",
+   "search": "closed",
+   "replace": "shut",
+   "error": "search string occurs 2 times; it must occur exactly once"
+  },
+  {
+   "file": "queue.go",
+   "before": "package queue\n\nimport \"errors\"\n\ntype Queue struct {\n\titems    []string\n\tcapacity int   // 0 means no limit\n\tshut   bool\n}\n\nfunc (q *Queue) Push(item string) error {\n\tshut {\n\t\tshut\n\t}\n\tif q.capacity > 0 {\n\t\tif len(q.items) >= q.capacity {\n\t\t\treturn errors.New(\"full\")\n\t\t}\n\t}\n\tq.items = append(q.items, item)\n\treturn nil\n}\n\nfunc (q *Queue) Pop() (string, error) {\n\tif len(q.items) == 0 {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\titem := q.items[0]\n\tq.items = q.items[1:]\n\treturn item, nil\n}\n",
+   "search": "    capacity int   // 0 means no limit\n    closed   bool",
+   "replace": "    capacity int   // 0 means no limit\n    shut   bool\n",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  },
+  {
+   "file": "importer.py",
+   "before": "class Importer:\n    def __init__(self, rows, strict = False):\n        self.rows   = rows\n        self.strict = strict\n        self.errors = []   \n\n    def run(self):\n        out = []\n        for row in self.rows:\n            if row:\n                try:\n                    name  = row[\"name\"].strip()\n                    count = int(row[\"count\"])\n                    if count < 0:\n                        if self.strict:\n                            raise ValueError(\"negative count\")\n                        count = 0\n                    out.append( (name, count) )\n                except (KeyError, ValueError) as error:\n                    self.errors.append( str(error) )   \n                    if self.strict:\n                        raise\n        return out\n",
+   "search": "if count < 0:\n    if self.strict:\n        raise ValueError(\"negative count\")\n    count = 0\nout.append( (name, count) )",
+   "replace": "if count < 0:\n    if self.strict:\n        raise ValueError(\"negative count\")\n    else:\n        self.errors.append('negative count')\n        continue\nout.append((name, count))",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  },
+  {
+   "file": "queue.go",
+   "before": "package queue\n\nimport \"errors\"\n\ntype Queue struct {\n\titems    []string\n\tcapacity int   // 0 means no limit\n\tclosed   bool\n}\n\nfunc (q *Queue) Push(item string) error {\n\tif q.closed {\n\t\treturn errors.New(\"closed\")\n\t}\n\tif q.capacity > 0 {\n\t\tif len(q.items) >= q.capacity {\n\t\t\treturn errors.New(\"full\")\n\t\t}\n\t}\n\tq.items = append(q.items, item)\n\treturn nil\n}\n\nfunc (q *Queue) Pop() (string, error) {\n\tif len(q.items) == 0 {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\titem := q.items[0]\n\tq.items = q.items[1:]\n\treturn item, nil\n}\n",
+   "search": "capacity int   // 0 means no limit\n    closed   bool",
+   "replace": "capacity int   // 0 means no limit\n    dropped  int\n    shut   bool",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  },
+  {
+   "file": "queue.go",
+   "before": "package queue\n\nimport \"errors\"\n\ntype Queue struct {\n\titems    []string\n\tcapacity int   // 0 means no limit\n\tclosed   bool\n}\n\nfunc (q *Queue) Push(item string) error {\n\tif q.shut {\n\t\treturn errors.New(\"closed\")\n\t}\n\tif q.capacity > 0 {\n\t\tif len(q.items) >= q.capacity {\n\t\t\treturn errors.New(\"full\")\n\t\t}\n\t}\n\tq.items = append(q.items, item)\n\treturn nil\n}\n\nfunc (q *Queue) Pop() (string, error) {\n\tif len(q.items) == 0 {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\titem := q.items[0]\n\tq.items = q.items[1:]\n\treturn item, nil\n}\n",
+   "search": "    capacity int   // 0 means no limit\n    closed   bool\n}",
+   "replace": "    capacity int   // 0 means no limit\n    dropped int\n    shut bool\n    \n}",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  },
+  {
+   "file": "queue.go",
+   "before": "package queue\n\nimport \"errors\"\n\ntype Queue struct {\n\titems    []string\n\tcapacity int   // 0 means no limit\n\tclosed   bool\n}\n\nfunc (q *Queue) Push(item string) error {\n\tif q.shut {\n\t\treturn errors.New(\"closed\")\n\t}\n\tif q.capacity > 0 {\n\t\tif len(q.items) >= q.capacity {\n\t\t\treturn errors.New(\"full\")\n\t\t}\n\t}\n\tq.items = append(q.items, item)\n\treturn nil\n}\n\nfunc (q *Queue) Pop() (string, error) {\n\tif len(q.items) == 0 {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\titem := q.items[0]\n\tq.items = q.items[1:]\n\treturn item, nil\n}\n",
+   "search": "    closed   bool",
+   "replace": "    dropped int\n    shut   bool",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  },
+  {
+   "file": "importer.py",
+   "before": "class Importer:\n    def __init__(self, rows, strict = False):\n        self.rows   = rows\n        self.strict = strict\n        self.errors = []   \n\n    def run(self):\n        out = []\n        for row in self.rows:\n            if row:\n                try:\n                    name  = row[\"name\"].strip()\n                    count = int(row[\"count\"])\n                    if count < 0:\n                        if self.strict:\n                            raise ValueError(\"negative count\")\n                        count = 0\n                    out.append( (name, count) )\n                except (KeyError, ValueError) as error:\n                    self.errors.append( str(error) )   \n                    if self.strict:\n                        raise\n        return out\n",
+   "search": "if count < 0:\n    if self.strict:\n        raise ValueError(\"negative count\")\n    count = 0",
+   "replace": "if count < 0:\n    if self.strict:\n        raise ValueError(\"negative count\")\n    else:\n        raise ValueError(\"negative count\")",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  },
+  {
+   "file": "importer.py",
+   "before": "class Importer:\n    def __init__(self, rows, strict = True):\n        self.rows   = rows\n        self.strict = strict\n        self.errors = []   \n\n    def run(self):\n        out = []\n        for row in self.rows:\n            if row:\n                try:\n                    name  = row[\"name\"].strip()\n                    count = int(row[\"count\"])\n                    if count < 0:\n                        if self.strict:\n                            raise ValueError(\"negative count\")\n                        count = 0\n                    out.append( (name, count) )\n                except (KeyError, ValueError) as error:\n                    self.errors.append( (row, str(error)) )   \n                    if self.strict:\n                        raise\n        return out\n",
+   "search": "except (KeyError, ValueError, AttributeError) as error:",
+   "replace": "except (KeyError, ValueError, AttributeError) as error:",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  },
+  {
+   "file": "queue.go",
+   "before": "package queue\n\nimport \"errors\"\n\ntype Queue struct {\n\titems    []string\n\tcapacity int   // 0 means no limit\n\tshut   bool\n}\n\nfunc (q *Queue) Push(item string) error {\n\tif q.shut {\n\t\treturn errors.New(\"closed\")\n\t}\n\tif q.capacity > 0 {\n\t\tif len(q.items) >= q.capacity {\n\t\t\treturn errors.New(\"full\")\n\t\t}\n\t}\n\tq.items = append(q.items, item)\n\treturn nil\n}\n\nfunc (q *Queue) Pop() (string, error) {\n\tif len(q.items) == 0 {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\titem := q.items[0]\n\tq.items = q.items[1:]\n\treturn item, nil\n}\n",
+   "search": "q.closed",
+   "replace": "q.closed",
+   "error": "search string occurs 0 times; it must occur exactly once"
+  }
+ ]
+}

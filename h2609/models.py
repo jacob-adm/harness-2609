@@ -10,6 +10,7 @@ import pathlib
 
 BUILTIN = pathlib.Path(__file__).parent / "models.json"
 REQUIRED = {"provider", "context_window", "max_tokens"}
+EDIT_MATCH = ("exact", "fuzzy")   # how search_replace finds its place; exact when not given
 
 
 class ModelError(Exception):
@@ -31,6 +32,8 @@ def load_models(*extra: pathlib.Path) -> dict:
         missing = sorted(REQUIRED - set(info))
         if missing:
             raise ModelError(f"model {model_id}: missing {', '.join(missing)}")
+        if info.get("edit_match", "exact") not in EDIT_MATCH:
+            raise ModelError(f"model {model_id}: edit_match must be one of {', '.join(EDIT_MATCH)}")
     return data
 
 

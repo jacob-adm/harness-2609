@@ -5,7 +5,7 @@ A small coding agent harness that implements the 18 design recommendations of th
 with each recommendation traced to a requirement and a test.
 
 **Status: early.** All 34 requirements derived from the paper have a passing acceptance test
-(the trace, with the limits of each, is in [the requirements](docs/requirements.md#trace)). Six
+(the trace, with the limits of each, is in [the requirements](docs/requirements.md#trace)). Five
 recommendations are adopted with a stated deviation. The harness has been run on a handful of
 small tasks only: nothing here measures how well it solves real ones.
 
@@ -32,6 +32,10 @@ that speaks the OpenAI chat-completions protocol, put an entry in `~/.config/h26
 
 Then run `h2609 --model my-local-model "..."`. `api_key_env` names an environment variable that
 holds a key, if the server needs one.
+
+Edits need an exact, unique match. Weaker models often get the whitespace wrong; add
+`"edit_match": "fuzzy"` to a model's entry to let `search_replace` ignore whitespace when an exact
+search finds nothing. The match must still be unique, and the new lines take the file's indentation.
 
 ## Skills
 
