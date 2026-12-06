@@ -1,6 +1,7 @@
 """The agent loop: call the model, run the tool calls it returns in order, repeat."""
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, field
 from typing import Callable
@@ -9,7 +10,7 @@ from .compaction import estimate_tokens
 from .context import ContextFiles
 from .policies import Policy, StopRun
 from .provider import ContextOverflow, Model, Response, text
-from .tools import Tool, truncate
+from .tools import Tool, exit_status, truncate
 from .untrusted import wrap
 
 TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list, "object": dict}
@@ -160,9 +161,13 @@ class Agent:
                 output, failed = tool.run(**args), False
             except Exception as error:  # the model is told what went wrong and can try again
                 output, failed = f"ERROR: {type(error).__name__}: {error}", True
-            if self.log is not None and started:
-                self.log.record("result", call["name"], call=call["id"], outcome="error" if failed else "ok")
             content = truncate(str(output))
+            if self.log is not None and started:
+                # outcome: the tool ran or raised. exit: what the command itself returned.
+                extra = {"exit": exit_status(content)} if call["name"] == "bash" and not failed else {}
+                self.log.record("result", call["name"], call=call["id"], outcome="error" if failed else "ok",
+                                output_sha256=hashlib.sha256(content.encode()).hexdigest(),
+                                output_length=len(content), **extra)
             self._tell("tool_result", id=call["id"], name=call["name"], failed=failed, output=content)
             if started and not tool.trusted_output:  # what a tool produced is data; the harness's own words are not
                 content = wrap(content, f"tool:{call['name']}")
