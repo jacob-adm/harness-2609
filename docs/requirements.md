@@ -181,6 +181,9 @@ open.
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
+| REQ-24 | `tests/test_acp.py` `SingleAgent.test_req24_*` | passing |
+| REQ-25 | `tests/test_acp.py` `OverStdio.test_req25_*`, `Sessions.test_req25_*` | passing |
+| REQ-26 | `tests/test_acp.py` `SingleAgent.test_req26_*` | passing |
 | REQ-27 | `tests/test_skills_deferred.py` `Skills.test_req27_*` | passing |
 | REQ-28 | `tests/test_mcp.py` `Client.test_req28_*` | passing |
 | REQ-29 | `tests/test_skills_deferred.py` `Trust.test_req29_*` | passing |
@@ -189,7 +192,6 @@ open.
 | REQ-32 | `tests/test_caps_check.py` `FinishCheck.test_req32_*` | passing |
 | REQ-33 | `tests/test_caps_check.py` `Markers.test_req33_*` | passing |
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
-| REQ-24 to 26 | none yet | open |
 
 Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
 tests raise the overflow from a scripted model; the adapter's own detection of an overflow (it
@@ -304,4 +306,22 @@ Limits of the MCP rows:
   server's own text and the user chose to configure the server; it is not wrapped as untrusted.
 - REQ-08: the wording of this requirement's test was changed in this revision to name the three
   harness tools added since it was written.
+
+Limits of the ACP rows:
+
+- REQ-25: the server implements initialize, session/new, session/prompt and session/cancel,
+  protocol version 1. It does not implement loading a saved session, modes or configuration
+  options over the protocol, authentication, or the client's file-system and terminal methods:
+  file edits and commands run in the harness, under its own policy and sandbox, not through the
+  editor. MCP servers a client names in session/new are ignored.
+- REQ-25: answer text is sent once per model response, not streamed as it is generated. A
+  cancellation takes effect before the next model call, not in the middle of a tool call. A cap
+  other than cancellation is reported with the stop reason `max_turn_requests` and a message that
+  gives the real reason, because the protocol has no closer value.
+- REQ-25: the automated tests use a small client written for them. The server was also driven by
+  hand with the client side of the official Python SDK (version 1.1.0), once with a scripted model
+  and once with a real model in default mode. It has not been tried in an editor.
+- REQ-24 and REQ-26: checked by reading the tool registry and the source. The MCP client in
+  `h2609/mcp.py` speaks a tool protocol to servers the user configures; it is not an inter-agent
+  protocol, and nothing prevents a user from configuring an MCP server that is itself an agent.
 

@@ -56,6 +56,7 @@ class Agent:
     gate: Callable[[str, dict], object] | None = None  # asked before every tool call
     log: object | None = None  # records every decision and every result
     finish_check: Callable[[], tuple[bool, str]] | None = None  # run by the harness after a final answer
+    observer: Callable[[str, dict], None] | None = None  # told about answers and tool calls as they happen
     messages: list[dict] = field(default_factory=list)
     turns: int = 0
     cost: float = 0.0
@@ -65,8 +66,17 @@ class Agent:
     repeat_streak: int = 0      # consecutive turns that made exactly the same tool calls
     _last_calls: str = ""
 
-    def run(self, task: str) -> Result:
-        self.messages = [{"role": "user", "content": [text(task)]}]
+    def run(self, task: str, keep: bool = False) -> Result:
+        """Run one task. With ``keep``, the task continues the conversation already held."""
+        if keep and self.messages:
+            self.messages.append({"role": "user", "content": [text(task)]})
+        else:
+            self.messages = [{"role": "user", "content": [text(task)]}]
+        self.turns = self.malformed_streak = self.repeat_streak = 0
+        self._last_calls = ""
+        for policy in self.policies:   # caps count per task
+            if hasattr(policy, "new_task"):
+                policy.new_task()
         self.context_tokens = estimate_tokens(self.system, self.messages)
         try:
             while True:
@@ -79,6 +89,8 @@ class Agent:
                 self.context_tokens = (response.input_tokens + response.output_tokens
                                        or estimate_tokens(self.system, self.messages))
                 self.messages.append({"role": "assistant", "content": response.content})
+                if response.text:
+                    self._tell("message", text=response.text)
                 if response.stop_reason == "refusal":
                     return self._result("refused", response.text, "the model declined the request")
                 if response.tool_calls:
@@ -105,6 +117,10 @@ class Agent:
             checked = False
         return Result(status, answer, reason, self.turns, self.cost, checked)
 
+    def _tell(self, event: str, **details) -> None:
+        if self.observer is not None:
+            self.observer(event, details)
+
     def _count(self, calls: list[dict]) -> None:
         signature = json.dumps([[c["name"], c.get("input")] for c in calls], sort_keys=True, default=str)
         self.repeat_streak = self.repeat_streak + 1 if signature == self._last_calls else 1
@@ -126,6 +142,7 @@ class Agent:
         for call in calls:
             tool, args = self.tools.get(call["name"]), call.get("input") or {}
             started = False
+            self._tell("tool_call", id=call["id"], name=call["name"], args=args)
             try:
                 problem = malformed(tool, args)
                 if problem:
@@ -146,6 +163,7 @@ class Agent:
             if self.log is not None and started:
                 self.log.record("result", call["name"], call=call["id"], outcome="error" if failed else "ok")
             content = truncate(str(output))
+            self._tell("tool_result", id=call["id"], name=call["name"], failed=failed, output=content)
             if started and not tool.trusted_output:  # what a tool produced is data; the harness's own words are not
                 content = wrap(content, f"tool:{call['name']}")
             block = {"type": "tool_result", "tool_use_id": call["id"], "content": content}

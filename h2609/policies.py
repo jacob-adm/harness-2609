@@ -46,6 +46,9 @@ class TimeCap:
         if now - self.started >= self.max_seconds:
             raise StopRun(f"time cap reached ({self.max_seconds:g} seconds)")
 
+    def new_task(self) -> None:
+        self.started = None
+
 
 @dataclass
 class MalformedCap:
