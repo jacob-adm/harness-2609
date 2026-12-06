@@ -163,6 +163,7 @@ open.
 | REQ-03 | `tests/test_models_memory.py` `ModelData.test_req03_*` | passing |
 | REQ-04 | `tests/test_models_memory.py` `Contract.test_req04_*`, `GenericAdapter.test_req04_*` | passing |
 | REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
+| REQ-06 | `tests/test_skills_deferred.py` `Deferred.test_req06_*` | passing |
 | REQ-07 | `tests/test_harness.py` `Tools.test_req07_*` | passing |
 | REQ-09 | `tests/test_harness.py` `Context.test_req09_*` | passing |
 | REQ-10 | `tests/test_harness.py` `Context.test_req10_*` | passing |
@@ -178,12 +179,15 @@ open.
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
+| REQ-27 | `tests/test_skills_deferred.py` `Skills.test_req27_*` | passing |
+| REQ-29 | `tests/test_skills_deferred.py` `Trust.test_req29_*` | passing |
 | REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
 | REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`; turn and cost caps in `tests/test_harness.py` | passing |
 | REQ-32 | `tests/test_caps_check.py` `FinishCheck.test_req32_*` | passing |
 | REQ-33 | `tests/test_caps_check.py` `Markers.test_req33_*` | passing |
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
-| REQ-06, 08, 11, 24 to 29 | none yet | open |
+| REQ-11 | `tests/test_skills_deferred.py` `Skills.test_req11_*` covers skills; nothing covers MCP servers yet | open |
+| REQ-08, 24 to 26, 28 | none yet | open |
 
 Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
 tests raise the overflow from a scripted model; the adapter's own detection of an overflow (it
@@ -260,4 +264,22 @@ Limits of the model data, adapter and memory rows:
   may have taken it from text it read; the person accepting it is the only check on its content.
   Accepting writes to the context file at the repository root only. There is no user-wide
   memory, and no way to edit or expire an accepted fact other than editing the file.
+
+Limits of the deferred loading and skill rows:
+
+- REQ-06 is tested with stand-in external tools, not with an MCP server: the MCP client is not
+  built yet. The count that triggers deferral includes every tool the harness offers. Besides
+  the four of REQ-05 the harness adds `propose_memory` when a configuration directory is in use
+  and `load_skill` when a trusted skill exists, so fewer external tools fit under the threshold
+  than the requirement's wording suggests.
+- REQ-06: the search matches words in names and descriptions and returns at most five tools. It
+  is not a semantic search. A changed tool list ends the provider's prompt cache for that request.
+- REQ-27: front matter is read as single-line `key: value` pairs, not as full YAML. A skill's
+  scripts and other files are not treated specially; the model reaches them with the ordinary
+  tools, under the same policy and sandbox.
+- REQ-29: trust is given to a directory, not to a version of its contents. A skill added to a
+  trusted directory later, including one a run writes into a trusted project directory, is
+  offered from the next session on. There is no scanning and no quarantine (the deviation above).
+- REQ-29: a loaded skill's text reaches the model as instructions, not inside
+  untrusted-content markers. That is the meaning of trusting the directory.
 
