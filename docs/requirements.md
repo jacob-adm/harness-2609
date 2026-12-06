@@ -236,7 +236,10 @@ Limits of the sandbox and log rows:
 - REQ-21: the log is written outside the directories a sandboxed command can write. An entry
   that is changed, removed or reordered breaks the chain. Entries cut from the end leave a shorter
   valid chain; the run prints its final hash so that can be noticed, and nothing stores that hash
-  for you. The log records the decision and the outcome of each call, not the command's output.
+  for you. The log records the decision and the outcome of each call. The outcome says whether the
+  tool ran or raised; for a command the entry also carries its exit status. The output itself is
+  not stored: the entry holds its length and SHA-256, so an output kept elsewhere can be matched
+  to its entry.
 
 Limits of the caps, finish check and marker rows:
 

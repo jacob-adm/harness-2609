@@ -2,12 +2,19 @@
 from __future__ import annotations
 
 import pathlib
+import re
 import subprocess
 from dataclasses import dataclass
 from typing import Callable
 
 OUTPUT_LIMIT = 25_000
 BASH_TIMEOUT = 120
+
+
+def exit_status(output: str) -> int | None:
+    """The exit status in the command tool's output, or None when the command did not finish."""
+    found = re.match(r"exit=(-?\d+)\n", output)
+    return int(found.group(1)) if found else None
 
 
 def truncate(value: str, limit: int = OUTPUT_LIMIT) -> str:

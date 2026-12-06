@@ -3,6 +3,7 @@
 The tests in ``RealSandbox`` run commands under the operating system's sandbox and are
 skipped where none is installed.
 """
+import hashlib
 import json
 import pathlib
 import socket
@@ -202,6 +203,33 @@ class Log(Dirs):
         ok, message = verify(log.path)
         self.assertTrue(ok)                    # a shorter chain is still a chain: the stated limit
         self.assertNotIn(log.last, message)    # but its final hash is not the one the run printed
+
+    def test_req21_a_result_carries_the_exit_status_and_a_hash_of_the_output(self):
+        log = ActionLog(self.outside / "exit.jsonl")
+        model = ScriptedModel([
+            Response([tool_use("a", "bash", command="echo fine"), tool_use("b", "bash", command="echo bad >&2; exit 3"),
+                      tool_use("c", "read_file", path="missing.txt")], "tool_use"),
+            Response([text("done")])])
+        build_agent(model, self.work, mode="bypass", sandbox=False, log=log).run("task")
+        results = [json.loads(line) for line in log.path.read_text().splitlines() if '"kind": "result"' in line]
+        self.assertEqual([(r["tool"], r["outcome"], r.get("exit", "absent")) for r in results],
+                         [("bash", "ok", 0), ("bash", "ok", 3), ("read_file", "error", "absent")])
+        shown = model.requests[1]["messages"][-1]["content"][1]["content"]       # what the model was given
+        inner = shown[shown.index("\n") + 1:shown.rindex("\n")]                  # without the markers
+        self.assertEqual(results[1]["output_sha256"], hashlib.sha256(inner.encode()).hexdigest())
+        self.assertEqual(results[1]["output_length"], len(inner))
+        self.assertTrue(verify(log.path)[0])
+
+    @unittest.skipUnless(HAS_SANDBOX, "no operating system sandbox on this machine")
+    def test_req21_a_write_the_sandbox_refuses_shows_in_the_log(self):
+        log = ActionLog(self.outside / "refused.jsonl")
+        model = ScriptedModel([Response([tool_use("a", "bash", command=f"echo x > {self.outside}/escaped.txt")], "tool_use"),
+                               Response([text("done")])])
+        build_agent(model, self.work, mode="bypass", log=log).run("task")
+        result = json.loads(log.path.read_text().splitlines()[1])
+        self.assertEqual((result["kind"], result["outcome"]), ("result", "ok"))
+        self.assertNotEqual(result["exit"], 0)
+        self.assertFalse((self.outside / "escaped.txt").exists())
 
     def test_req21_long_arguments_are_logged_by_length_and_hash(self):
         log = ActionLog(self.outside / "long.jsonl")
