@@ -178,6 +178,34 @@ class GenericAdapter(Workdir):
         with self.assertRaisesRegex(ProviderError, "not a chat completion"):
             model.complete("s", [{"role": "user", "content": [text("x")]}], [])
 
+    UNPARSED = (500, {"error": {"message": "error parsing tool call: raw='{\"path\":\"a.txt\",\"limit\":30\"}', "
+                                           "err=invalid character '\"' after object key:value pair",
+                                "type": "api_error", "param": None, "code": None}})
+
+    def test_req31_a_call_the_server_cannot_parse_is_reported_to_the_model_and_the_run_goes_on(self):
+        model, server = self.model([self.UNPARSED, chat_reply(calls=[("c1", "read_file", '{"path": "a.txt"}')]),
+                                    chat_reply("done")])
+        agent = build_agent(model, self.dir, mode="bypass", sandbox=False)
+        result = agent.run("task")
+        self.assertEqual((result.status, result.text, result.turns), ("answered", "done", 3))
+        told = server.requests[1]["body"]["messages"][-1]
+        self.assertEqual(told["role"], "user")
+        self.assertIn("was not valid JSON", told["content"])
+        self.assertIn("after object key:value pair", told["content"])
+        self.assertEqual(agent.malformed_streak, 0)
+
+    def test_req31_three_calls_in_a_row_the_server_cannot_parse_stop_the_run(self):
+        model, server = self.model([self.UNPARSED] * 4)
+        result = build_agent(model, self.dir, mode="bypass", sandbox=False).run("task")
+        self.assertEqual((result.status, result.reason), ("stopped", "3 consecutive malformed tool calls"))
+        self.assertEqual(len(server.requests), 3)
+
+    def test_req31_another_server_error_is_not_taken_for_a_malformed_call(self):
+        model, server = self.model([(500, {"error": {"message": "out of memory"}}), chat_reply("done")])
+        with self.assertRaisesRegex(ProviderError, "out of memory"):
+            build_agent(model, self.dir, mode="bypass", sandbox=False).run("task")
+        self.assertEqual(len(server.requests), 1)
+
     def test_req04_the_key_comes_from_the_named_environment_variable_only(self):
         with mock.patch.dict("os.environ", {"TEST_H2609_KEY": "secret-value"}):
             model, server = self.model([chat_reply("ok")], api_key_env="TEST_H2609_KEY")

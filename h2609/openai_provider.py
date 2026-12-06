@@ -10,9 +10,10 @@ import os
 import urllib.error
 import urllib.request
 
-from .provider import ContextOverflow, Response, text
+from .provider import ContextOverflow, MalformedResponse, Response, text
 
 OVERFLOW_CODES = {"context_length_exceeded", "string_above_max_length"}
+UNPARSED_CALL = "error parsing tool call"   # Ollama, with HTTP 500, for a call that is not valid JSON
 
 
 class ProviderError(Exception):
@@ -96,6 +97,8 @@ class OpenAICompatibleModel:
                 code = None
             if code in OVERFLOW_CODES:
                 raise ContextOverflow(detail) from error
+            if error.code == 500 and UNPARSED_CALL in detail:
+                raise MalformedResponse(detail) from error
             raise ProviderError(f"{self.url}: HTTP {error.code}: {detail[:500]}") from error
         except urllib.error.URLError as error:
             raise ProviderError(f"{self.url}: {error.reason}") from error
