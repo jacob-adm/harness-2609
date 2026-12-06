@@ -11,6 +11,7 @@ import datetime
 import json
 import pathlib
 
+from . import endings
 from .context import NAMES, repository_root
 from .tools import Tool
 
@@ -62,12 +63,13 @@ class Inbox:
             raise KeyError(f"no proposal with id {entry_id}")
         root = pathlib.Path(entry["root"])
         target = next((root / name for name in NAMES if (root / name).is_file()), root / NAMES[0])
-        before = target.read_text(encoding="utf-8") if target.is_file() else ""
+        raw = endings.read(target) if target.is_file() else ""
+        before = endings.plain(raw)
         if HEADING in before:
             before = before.rstrip("\n") + "\n"
         else:
             before = (before.rstrip("\n") + "\n\n" if before.strip() else "") + HEADING + "\n\n"
-        target.write_text(before + f"- {entry['fact']}\n", encoding="utf-8")
+        endings.write(target, raw, before + f"- {entry['fact']}\n")
         self._take(entry_id)
         return target
 

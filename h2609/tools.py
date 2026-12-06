@@ -7,7 +7,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import Callable
 
-from . import fuzzy
+from . import endings, fuzzy
 
 OUTPUT_LIMIT = 25_000
 BASH_TIMEOUT = 120
@@ -95,15 +95,16 @@ def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None,
         if sandbox is not None:
             sandbox.check_read(target)
             sandbox.check_write(target)
-        before = target.read_text(encoding="utf-8")
+        raw = endings.read(target)
+        before, search, replace = endings.plain(raw), endings.plain(search), endings.plain(replace)
         count = before.count(search)
         if count == 0 and edit_match == "fuzzy":
             after, ignored = fuzzy.replace(before, search, replace)
-            target.write_text(after, encoding="utf-8")
+            endings.write(target, raw, after)
             return f"OK (no exact match; matched one place ignoring {ignored})"
         if count != 1:
             raise ValueError(f"search string occurs {count} times; it must occur exactly once")
-        target.write_text(before.replace(search, replace, 1), encoding="utf-8")
+        endings.write(target, raw, before.replace(search, replace, 1))
         return "OK"
 
     string = {"type": "string"}
