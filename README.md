@@ -6,9 +6,9 @@ with each recommendation traced to a requirement and a test.
 
 **Status: early.** The loop, the four tools, context files, compaction, policy rules, approval
 modes, the sandbox, the action log, run caps, the finish check, per-model data, two provider
-adapters, reviewed memory, skills and deferred tool loading exist and are tested (28 of 34
-requirements; the trace is in [the requirements](docs/requirements.md#trace)). The MCP client and
-the ACP server are not built. It has been run on a handful of small tasks only.
+adapters, reviewed memory, skills, deferred tool loading and an MCP client exist and are tested
+(31 of 34 requirements; the trace is in [the requirements](docs/requirements.md#trace)). The ACP
+server is not built. It has been run on a handful of small tasks only.
 
 ```
 pip install -e .
@@ -45,6 +45,19 @@ task calls for it. Skills in `~/.config/h2609/skills/` are trusted. Skills in a 
 h2609 --skills-list
 h2609 --skills-trust .h2609/skills
 ```
+
+## MCP servers
+
+Outside services are reached through MCP servers listed in `~/.config/h2609/mcp.json`:
+
+```json
+{"servers": {"tickets": {"command": ["python3", "/path/to/server.py"], "env": {"API_TOKEN": "..."}}}}
+```
+
+A server's tools appear as `mcp__tickets__<tool>`. No default rule allows them: in default mode
+each call is asked about, and a rule in `policy.toml` can allow one by name. Server processes run
+with your privileges, outside the sandbox. Only the standard input and output transport is
+supported.
 
 ## Memory
 
