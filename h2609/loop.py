@@ -12,7 +12,7 @@ from .provider import ContextOverflow, Model, Response, text
 from .tools import Tool, truncate
 from .untrusted import wrap
 
-TYPES = {"string": str, "integer": int}
+TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list, "object": dict}
 
 
 @dataclass
@@ -32,10 +32,13 @@ def malformed(tool: Tool | None, args) -> str:
     if not isinstance(args, dict):
         return "arguments are not an object"
     schema = tool.schema["input_schema"]
-    missing = [name for name in schema["required"] if name not in args]
-    unknown = [name for name in args if name not in schema["properties"]]
-    wrong = [name for name, value in args.items() if name in schema["properties"]
-             and not isinstance(value, TYPES.get(schema["properties"][name].get("type"), object))]
+    properties = schema.get("properties", {})
+    missing = [name for name in schema.get("required", []) if name not in args]
+    unknown = [name for name in args if name not in properties] if schema.get("additionalProperties") is False else []
+    def kind(name):
+        declared = properties[name].get("type") if isinstance(properties[name], dict) else None
+        return TYPES.get(declared, object) if isinstance(declared, str) else object
+    wrong = [name for name, value in args.items() if name in properties and not isinstance(value, kind(name))]
     if missing or unknown or wrong:
         return "; ".join(f"{label}: {', '.join(names)}" for label, names in
                          (("missing", missing), ("unknown", unknown), ("wrong type", wrong)) if names)
@@ -65,12 +68,12 @@ class Agent:
     def run(self, task: str) -> Result:
         self.messages = [{"role": "user", "content": [text(task)]}]
         self.context_tokens = estimate_tokens(self.system, self.messages)
-        schemas = [t.schema for t in self.tools.values()]
         try:
             while True:
                 for policy in self.policies:
                     policy.before_turn(self)
-                response = self._complete(schemas)
+                # Read every turn: a search may have added tools since the last request.
+                response = self._complete([t.schema for t in self.tools.values()])
                 self.turns += 1
                 self.cost += response.cost
                 self.context_tokens = (response.input_tokens + response.output_tokens
@@ -143,7 +146,7 @@ class Agent:
             if self.log is not None and started:
                 self.log.record("result", call["name"], call=call["id"], outcome="error" if failed else "ok")
             content = truncate(str(output))
-            if started:  # what a tool produced is data; what the harness says about a call is not
+            if started and not tool.trusted_output:  # what a tool produced is data; the harness's own words are not
                 content = wrap(content, f"tool:{call['name']}")
             block = {"type": "tool_result", "tool_use_id": call["id"], "content": content}
             if failed:

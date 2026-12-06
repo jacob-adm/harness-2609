@@ -13,9 +13,11 @@ from .context import ContextFiles
 from .loop import Agent
 from .memory import Inbox, memory_tool
 from .models import ModelError, make_model
+from .deferred import offer
 from .policies import CostCap, MalformedCap, RepeatCap, TimeCap, TurnCap
 from .actionlog import ActionLog, verify
 from .policy import DEFAULT_POLICY, Policy, load_rules
+from .skills import discover, prompt_section, skill_tool, trust
 from .sandbox import Sandbox, platform_sandbox
 from .tools import builtin_tools, truncate
 from .untrusted import NOTICE
@@ -60,7 +62,7 @@ def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Pat
 def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float = 5.00,
                 user_dir: pathlib.Path | None = None, mode: str = "default", ask=None,
                 sandbox: bool = True, log: ActionLog | None = None, max_seconds: float = 1800.0,
-                check: str | None = None, ask_continue=None) -> Agent:
+                check: str | None = None, ask_continue=None, external: dict | None = None) -> Agent:
     """Assemble an agent. The sandbox is on unless the caller turns it off."""
     context = ContextFiles(cwd, user_dir)
     compaction = Compaction()
@@ -69,8 +71,13 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
     tools = builtin_tools(cwd, box, policy.network_allowed)
     if user_dir is not None:   # proposals need somewhere outside the work tree to wait for review
         tools["propose_memory"] = memory_tool(Inbox(user_dir), cwd)
+    skills = discover(cwd, user_dir)
+    if any(s.trusted for s in skills):
+        tools["load_skill"] = skill_tool(skills)
+    offer(tools, external or {})   # all external tools, or a search tool when there are too many
+    system = SYSTEM.format(cwd=cwd, context=context.initial()).rstrip()
     return Agent(model=model, tools=tools,
-                 system=SYSTEM.format(cwd=cwd, context=context.initial()).rstrip(),
+                 system="\n\n".join(part for part in (system, prompt_section(skills)) if part),
                  policies=[TurnCap(max_turns), CostCap(max_cost), TimeCap(max_seconds), MalformedCap(),
                            RepeatCap(ask=ask_continue), compaction],
                  finish_check=(lambda: run_check(box, check)) if check else None,
@@ -99,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-sandbox", action="store_true",
                         help="run commands without the operating system's sandbox")
     parser.add_argument("--model", help="model id from the model data (default: its default)")
+    parser.add_argument("--skills-list", action="store_true", help="list skills and whether each is trusted, and exit")
+    parser.add_argument("--skills-trust", metavar="DIR", help="mark a skills directory as trusted and exit")
     parser.add_argument("--memory-list", action="store_true", help="list facts proposed for review and exit")
     parser.add_argument("--memory-accept", type=int, metavar="ID",
                         help="append a proposed fact to its repository's context file and exit")
@@ -120,8 +129,24 @@ def main(argv: list[str] | None = None) -> int:
     user_dir = pathlib.Path.home() / ".config" / "h2609"
     if args.memory_list or args.memory_accept is not None or args.memory_reject is not None:
         return review_memory(Inbox(user_dir), args)
+    if args.skills_trust:
+        try:
+            print(f"trusted: {trust(user_dir, pathlib.Path(args.skills_trust))}")
+        except NotADirectoryError as error:
+            print(f"h2609: {error}", file=sys.stderr)
+            return 1
+        return 0
+    skills = discover(pathlib.Path.cwd(), user_dir)
+    if args.skills_list:
+        for skill in skills:
+            print(f"{skill.name}\t{'trusted' if skill.trusted else 'UNTRUSTED'}\t{skill.directory}")
+        return 0
     if not args.task:
         parser.error("a task is required")
+    for skill in skills:
+        if not skill.trusted:
+            print(f"h2609: skill {skill.name} in {skill.directory.parent} is untrusted and was not offered; "
+                  f"--skills-trust {skill.directory.parent} to offer it", file=sys.stderr)
     if not args.no_sandbox and platform_sandbox() is None:
         print("h2609: no sandbox on this system (sandbox-exec on macOS, bwrap on Linux). "
               "Install one, or pass --no-sandbox to run commands unconfined.", file=sys.stderr)

@@ -95,6 +95,20 @@ read_only = true
 reason = "a proposal only waits in the review file until a person accepts it"
 
 [[rule]]
+id = "load-skill"
+tool = "load_skill"
+effect = "allow"
+read_only = true
+reason = "loading a trusted skill reads a file the user installed"
+
+[[rule]]
+id = "tool-search"
+tool = "tool_search"
+effect = "allow"
+read_only = true
+reason = "a search only changes which tools are listed"
+
+[[rule]]
 id = "read-only-commands"
 tool = "bash"
 effect = "allow"

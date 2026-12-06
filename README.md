@@ -6,9 +6,9 @@ with each recommendation traced to a requirement and a test.
 
 **Status: early.** The loop, the four tools, context files, compaction, policy rules, approval
 modes, the sandbox, the action log, run caps, the finish check, per-model data, two provider
-adapters and reviewed memory exist and are tested (25 of 34 requirements; the trace is in
-[the requirements](docs/requirements.md#trace)). Skills, MCP and the ACP server are not built. It
-has been run on a handful of small tasks only.
+adapters, reviewed memory, skills and deferred tool loading exist and are tested (28 of 34
+requirements; the trace is in [the requirements](docs/requirements.md#trace)). The MCP client and
+the ACP server are not built. It has been run on a handful of small tasks only.
 
 ```
 pip install -e .
@@ -33,6 +33,18 @@ that speaks the OpenAI chat-completions protocol, put an entry in `~/.config/h26
 
 Then run `h2609 --model my-local-model "..."`. `api_key_env` names an environment variable that
 holds a key, if the server needs one.
+
+## Skills
+
+A skill is a directory with a `SKILL.md` whose front matter has a `name` and a `description`.
+Only names and descriptions are in the prompt; the model loads a body with `load_skill` when a
+task calls for it. Skills in `~/.config/h2609/skills/` are trusted. Skills in a project's
+`.h2609/skills/` are not offered until you trust that directory:
+
+```
+h2609 --skills-list
+h2609 --skills-trust .h2609/skills
+```
 
 ## Memory
 

@@ -22,9 +22,13 @@ class Tool:
     required: list[str]
     run: Callable[..., str]
     path_arg: str | None = None
+    trusted_output: bool = False   # output is the harness's or the user's own text, not outside data
+    input_schema: dict | None = None   # a full schema from outside, used in place of properties
 
     @property
     def schema(self) -> dict:
+        if self.input_schema is not None:
+            return {"name": self.name, "description": self.description, "input_schema": self.input_schema}
         return {
             "name": self.name,
             "description": self.description,
