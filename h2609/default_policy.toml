@@ -88,6 +88,13 @@ read_only = true
 reason = "reading a file changes nothing"
 
 [[rule]]
+id = "propose-memory"
+tool = "propose_memory"
+effect = "allow"
+read_only = true
+reason = "a proposal only waits in the review file until a person accepts it"
+
+[[rule]]
 id = "read-only-commands"
 tool = "bash"
 effect = "allow"
