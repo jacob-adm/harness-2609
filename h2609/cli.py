@@ -70,7 +70,8 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
     compaction = Compaction()
     policy = build_policy(cwd, mode, user_dir, ask)
     box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox)
-    tools = builtin_tools(cwd, box, policy.network_allowed)
+    tools = builtin_tools(cwd, box, policy.network_allowed,
+                          edit_match=getattr(model, "info", {}).get("edit_match", "exact"))
     if user_dir is not None:   # proposals need somewhere outside the work tree to wait for review
         tools["propose_memory"] = memory_tool(Inbox(user_dir), cwd)
     skills = discover(cwd, user_dir)

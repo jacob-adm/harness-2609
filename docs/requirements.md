@@ -41,7 +41,7 @@ A requirement is done only when its test exists and passes. Until then its row i
 |---|---|---|---|
 | R3 | **REQ-05** The built-in tool surface is `bash`, `read_file`, `write_file` and `search_replace`, as in the paper's Listing 3. A further built-in tool is added only with a recorded failure that motivated it. | The tool registry lists exactly these four built-in tools. Each later built-in tool has an entry in `docs/tool-additions.md` naming the observed failure. | Adopted with a deviation |
 | R4 | **REQ-06** When the number of tools offered to the model would exceed 15, tools beyond the built-in four are not placed in the prompt. The model is given a search tool that returns matching tool definitions on demand. | With 20 external tools configured, the first model request carries the four built-in tools and the search tool only. A search for a tool's name returns its definition, and the next request can call it. With 10 external tools configured, all are in the first request. | Adopted |
-| R5 | **REQ-07** `search_replace` replaces an exact substring that occurs exactly once in the file. Zero or several occurrences is an error that states the count. No tool takes a line number as the place to edit. | Unique match: the file changes. No match and double match: the file is unchanged and the error states the count. No tool schema has a line-number parameter for edits. | Adopted with a deviation |
+| R5 | **REQ-07** `search_replace` replaces an exact substring that occurs exactly once in the file. Zero or several occurrences is an error that states the count. No tool takes a line number as the place to edit. Per-model data can turn on a cascade that runs only after an exact search finds nothing: spacing ignored, then indentation ignored too. Each stage needs exactly one match. | Unique match: the file changes. No match and double match: the file is unchanged and the error states the count. No tool schema has a line-number parameter for edits. For a model whose data says `"edit_match": "fuzzy"`, recorded edits that failed on whitespace alone land once, with the file's indentation; an ambiguous one changes nothing. The same edits fail for a model with exact matching. | Adopted |
 | R17 | **REQ-08** No built-in tool wraps a single endpoint of an outside service. Outside services are reached through MCP servers the user configures. | The tools the harness itself offers are the fixed list of REQ-05 plus `tool_search` (REQ-06), `propose_memory` (REQ-12) and `load_skill` (REQ-27). The package has no client for a third-party service other than model providers. | Adopted |
 
 Deviation on R3: the recommendation says to begin with a `bash` tool alone and add
@@ -51,11 +51,15 @@ justify the three file tools. They are kept because the policy (REQ-19), the san
 file tools (REQ-20) and nested context files (REQ-10) need to know which file a call touches,
 which a free-form `bash` command does not say reliably.
 
-Deviation on R5: the recommendation asks for exact matching for frontier models and a fuzzy
-cascade for open or weaker models. The first release has exact matching only. A fuzzy cascade is
-added when a supported model is shown, by a recorded failure, to need it. This follows R3's rule
-of adding in response to observed failures. Until then, the harness is not claimed to suit weaker
-models.
+Note on R5: the cascade was added after a recorded failure. gpt-oss:20b, run locally on five edit
+tasks three times each, made 47 `search_replace` calls; 13 failed, and 6 of those differed from
+the file in whitespace only. The 12 calls that failed on matching are in
+`tests/fixtures/edit_failures.json`. The same tasks run again with the cascade on gave 41 calls: the
+cascade placed 4, each read and found correct, and none of the 12 that failed differed from the
+file in whitespace only. One task of the five was not finished in any run, with or without the
+cascade; these runs do not measure task success. The cascade tolerates whitespace and nothing else: it has no
+similarity threshold, unlike the nine-stage cascades the paper describes. Exact matching is the
+default, and every built-in model entry uses it.
 
 ## Memory and context
 
@@ -150,7 +154,7 @@ and they are this project's own choices:
 
 | Item | Reason |
 |---|---|
-| Fuzzy edit cascade (part of R5) | See the deviation under REQ-07. |
+| Similarity-threshold edit matching | R5 asks for a fuzzy cascade and sets no threshold. No recorded failure needs more than whitespace; see the note under REQ-07. |
 | Tree-sitter symbol tool (part of R8) | See the deviation under REQ-17. |
 | Windows sandbox (part of R10) | Windows is not a supported system in the first release. |
 | Skill scanning and quarantine (part of R14) | See the deviation under REQ-29. |
@@ -171,7 +175,7 @@ open.
 | REQ-04 | `tests/test_models_memory.py` `Contract.test_req04_*`, `GenericAdapter.test_req04_*` | passing |
 | REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
 | REQ-06 | `tests/test_skills_deferred.py` `Deferred.test_req06_*` | passing |
-| REQ-07 | `tests/test_harness.py` `Tools.test_req07_*` | passing |
+| REQ-07 | `tests/test_harness.py` `Tools.test_req07_*`, `tests/test_fuzzy_edit.py` `FuzzyEdit.test_req07_*` | passing |
 | REQ-08 | `tests/test_mcp.py` `NoServiceTools.test_req08_*` | passing |
 | REQ-09 | `tests/test_harness.py` `Context.test_req09_*` | passing |
 | REQ-10 | `tests/test_harness.py` `Context.test_req10_*` | passing |

@@ -7,6 +7,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import Callable
 
+from . import fuzzy
+
 OUTPUT_LIMIT = 25_000
 BASH_TIMEOUT = 120
 
@@ -48,10 +50,12 @@ class Tool:
         }
 
 
-def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None) -> dict[str, Tool]:
+def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None,
+                  edit_match: str = "exact") -> dict[str, Tool]:
     """The four tools. With a sandbox, commands run inside it and file tools obey its limits.
 
     ``network_for(command)`` says whether one command may use the network; the default is no.
+    ``edit_match="fuzzy"`` lets search_replace ignore whitespace when an exact search finds nothing.
     """
     workdir = pathlib.Path(workdir)
 
@@ -93,6 +97,10 @@ def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None) -> dict
             sandbox.check_write(target)
         before = target.read_text(encoding="utf-8")
         count = before.count(search)
+        if count == 0 and edit_match == "fuzzy":
+            after, ignored = fuzzy.replace(before, search, replace)
+            target.write_text(after, encoding="utf-8")
+            return f"OK (no exact match; matched one place ignoring {ignored})"
         if count != 1:
             raise ValueError(f"search string occurs {count} times; it must occur exactly once")
         target.write_text(before.replace(search, replace, 1), encoding="utf-8")
