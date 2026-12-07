@@ -245,8 +245,8 @@ Limits of the policy rows, which the tests do not hide:
 
 Limits of the sandbox and log rows:
 
-- REQ-20 was run for real on macOS (Seatbelt) and on Linux (Bubblewrap 0.12.0). The Linux run was
-  inside a privileged container as root, not on a Linux host as an ordinary user.
+- REQ-20 is run for real on macOS (Seatbelt) and on Linux (Bubblewrap, as an ordinary user on
+  Ubuntu 24.04). [What was tested](testing.md) says how.
 - macOS: `sandbox-exec` ships with the system and Apple marks it deprecated. The sandbox depends
   on it.
 - Reads are not confined, except for a fixed list of credential directories (`h2609/sandbox.py`).
