@@ -254,6 +254,8 @@ Limits of the sandbox and log rows:
 
 Limits of the caps, finish check and marker rows:
 
+- REQ-01, REQ-31: a final message that is empty or was cut off at the output limit is not an answer.
+  The model is told so, and the response counts as malformed.
 - REQ-31: a tool call the model server itself cannot parse is reported to the model and counted as
   malformed. This is recognised by the text of Ollama's answer ("error parsing tool call"). Another
   server's wording for the same fault ends the run as a provider error.
