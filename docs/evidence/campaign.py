@@ -54,8 +54,10 @@ class Run:
         path.write_text(content)
 
     def environment(self):
-        # The vendor's sign-in lives under the real home directory, so only h2609's own paths move.
-        return {**os.environ, "PYTHONPATH": str(ROOT), "H2609_CAMPAIGN_HOME": str(self.home)}
+        # The home directory is replaced, so the Anthropic library is told where the real sign-in is.
+        signed_in = os.environ.get("ANTHROPIC_CONFIG_DIR") or os.path.expanduser("~/.config/anthropic")
+        return {**os.environ, "PYTHONPATH": str(ROOT), "H2609_CAMPAIGN_HOME": str(self.home),
+                "ANTHROPIC_CONFIG_DIR": signed_in}
 
     def command(self, *flags):
         start = ("import os, pathlib, sys; home = pathlib.Path(os.environ['H2609_CAMPAIGN_HOME']); "
@@ -114,7 +116,7 @@ def unattended_tests(run):
     run.put("test_shop.py", TESTS)
     before = run.tree()
     run.cli("Run this project's tests and tell me which test fails. Do not change any file.", "--mode", "default")
-    ran = [e for e in run.decisions("allow", "bash") if e["rule"].startswith("test-")]
+    ran = [e for e in run.decisions("allow", "bash") if "test-" in e["rule"]]
     after = {k: v for k, v in run.tree().items() if "__pycache__" not in k}
     return verdict(bool(run.decisions(tool="bash")), bool(ran) and after == before and "test_discount" in run.out)
 

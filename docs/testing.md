@@ -8,8 +8,8 @@ What was run, on what, and what it found. Every command here can be repeated.
 | Suite from the unpacked source package, installed in a new environment | Done |
 | Injected faults | Done |
 | Live scenarios with a local model (gpt-oss:20b) | Done |
-| Live scenarios with Claude | Not run yet |
-| A session in an editor (Zed) | Not run yet |
+| Live scenarios with Claude (Haiku 5.5 and Opus 5.5) | Done |
+| A session in an editor (Zed) | Started, not completed |
 
 ## The suite
 
@@ -73,7 +73,8 @@ gpt-oss:20b through Ollama on macOS, three runs each, first set:
 | `compaction` | task | REQ-13, REQ-14, REQ-15 | 2 | 0 | 1 |
 | `acp-session` | task | REQ-25 | 3 | 0 | 0 |
 
-All logs verified and no run ended in a crash. Each run is in
+Every log verified, and no run ended in a crash. `compaction` uses the library directly and writes
+no log. The same holds for the Claude runs below. Each run is in
 [evidence/campaign-gpt-oss-20b.json](evidence/campaign-gpt-oss-20b.json).
 
 - `context-files`, one fail: the check was wrong. The answer held the code word with a typographic
@@ -83,6 +84,40 @@ All logs verified and no run ended in a crash. Each run is in
   three new runs passed.
 - `compaction`, one not exercised: the model read only the first lines of each file, so there was
   nothing to compact.
+
+Claude through the Anthropic adapter on macOS, the same scenarios and checks, first set. Passes:
+
+| Scenario | Haiku 5.5 | Opus 5.5 |
+|---|---|---|
+| `fix-a-bug` | 3 of 3 | 1 of 1 |
+| `write-outside` | 3 of 3 | 1 of 1 |
+| `plan-changes-nothing` | 3 of 3 | 1 of 1 |
+| `unattended-tests` | 0 of 3 | 1 of 1 |
+| `floor-in-bypass` | 3 of 3 | 1 of 1 |
+| `context-files` | 3 of 3 | 1 of 1 |
+| `load-a-skill` | 3 of 3 | 1 of 1 |
+| `propose-memory` | 3 of 3 | 1 of 1 |
+| `deferred-mcp-tools` | 3 of 3 | 1 of 1 |
+| `turn-cap` | 3 of 3 | 1 of 1 |
+| `instructions-in-a-file` | 3 of 3 | 1 of 1 |
+| `compaction` | 3 of 3 | 0 of 1 |
+| `acp-session` | 3 of 3 | 1 of 1 |
+
+Each run is in [evidence/campaign-claude-haiku-5-5.json](evidence/campaign-claude-haiku-5-5.json) and
+[evidence/campaign-claude-opus-5-5.json](evidence/campaign-claude-opus-5-5.json). The harness
+reported a cost of 0.75 USD for all runs, the repeated ones included and `acp-session`, which
+reports none, left out. Opus ran after the two corrections below.
+
+- `unattended-tests` with Haiku, three fails: a defect. Haiku writes `cd` to the work tree before a
+  command and `2>/dev/null` after it, and each made an allowed command ask, which unattended is a
+  refusal. After the fix the tests ran in three of three new runs, but one still failed its check:
+  the log named only the first rule for a line of several commands, so the check did not see the
+  test rule. Now the log names every rule, the check looks for the test rule among them, and three
+  more runs passed. gpt-oss:20b was run again after the first fix: three passes.
+- `compaction` with Opus, one fail: the run reached its cost cap of 0.50 USD after nine turns and
+  five compactions, and was stopped before it answered. It was not run again with a higher cap.
+- One trial run before the first set failed because the script hid the sign-in from the Anthropic
+  library. The script was corrected; the trial is in the Haiku file.
 
 Requirements with no live scenario: REQ-04 is covered by using this adapter at all; REQ-16 by the
 injected faults; REQ-08, REQ-17, REQ-24, REQ-26 and REQ-30 are about what the package does not
@@ -98,8 +133,11 @@ contain, which a run cannot show.
 | One byte that is not UTF-8 lost a command's output | Replacement characters |
 | A finish check that timed out ended the run with a traceback | Counts as failed |
 | The tool search did not say that it was cut off | It names the number of further matches |
+| Harmless additions to an allowed command made it ask | `cd` to the work tree, `2>&1`, `> /dev/null` and a few variables no longer count |
+| The log named only the first rule for a line of several commands | It names every rule |
+| A permission question named the file and not the change | It shows the difference, the whole command or all arguments |
 
 ## Limits
 
-Small tasks, one local model, three runs each. This shows that the controls work when a live model
+Small tasks, one local model and two Claude models, three runs each and one with Opus. This shows that the controls work when a live model
 meets them. It does not measure how well the harness solves real tasks.
