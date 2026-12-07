@@ -6,6 +6,7 @@ import datetime
 import os
 import pathlib
 import shlex
+import subprocess
 import sys
 import tempfile
 
@@ -42,9 +43,12 @@ def ask_at_terminal(tool: str, args: dict) -> str:
     return {"y": "yes", "yes": "yes", "a": "always", "always": "always"}.get(reply, "no")
 
 
-def run_check(box: Sandbox, command: str) -> tuple[bool, str]:
+def run_check(box: Sandbox, command: str, timeout: float = 600) -> tuple[bool, str]:
     """Run the finish check inside the sandbox, with no network. It passes when it exits with 0."""
-    done = box.run(command, network=False, timeout=600)
+    try:
+        done = box.run(command, network=False, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return False, f"the check command timed out after {timeout:g} seconds"
     return done.returncode == 0, truncate(f"exit={done.returncode}\nstdout:\n{done.stdout}\nstderr:\n{done.stderr}")
 
 

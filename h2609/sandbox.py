@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -34,6 +35,26 @@ def platform_sandbox() -> str | None:
     if sys.platform.startswith("linux") and shutil.which("bwrap"):
         return "bubblewrap"
     return None
+
+
+def run_command(argv: list[str], timeout: float, **options) -> subprocess.CompletedProcess:
+    """Run a command to its end. When this returns or raises, its process group has been stopped.
+
+    It gets no standard input: the harness's own may be the protocol stream of an editor.
+    """
+    process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, encoding="utf-8", errors="replace", start_new_session=True, **options)
+    try:
+        out, err = process.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(argv, process.returncode, out, err)
+    finally:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):   # nothing is left; macOS says the second
+            pass
+        process.wait()
+        process.stdout.close()
+        process.stderr.close()
 
 
 def _inside(path: pathlib.Path, parent: pathlib.Path) -> bool:
@@ -97,14 +118,9 @@ class Sandbox:
                     argv += ["--ro-bind", "/dev/null", str(credential)]
             if not network:
                 argv.append("--unshare-net")
-            return argv + ["--die-with-parent", "--chdir", str(self.workdir), "/bin/bash", "-c", command]
+            return argv + ["--unshare-pid", "--die-with-parent", "--chdir", str(self.workdir), "/bin/bash", "-c", command]
         raise SandboxError("no sandbox on this system: sandbox-exec (macOS) or bwrap (Linux) is needed")
 
-    def run(self, command: str, network: bool = False, timeout: int = 120) -> subprocess.CompletedProcess:
-        # No standard input: the harness's own may be the protocol stream of an editor.
-        environment = {**os.environ, "TMPDIR": str(self.tmpdir)}
-        if not self.enabled:
-            return subprocess.run(command, shell=True, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout,
-                                  cwd=self.workdir, env=environment)
-        return subprocess.run(self.argv(command, network), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                              timeout=timeout, cwd=self.workdir, env=environment)
+    def run(self, command: str, network: bool = False, timeout: float = 120) -> subprocess.CompletedProcess:
+        argv = self.argv(command, network) if self.enabled else ["/bin/sh", "-c", command]
+        return run_command(argv, timeout, cwd=self.workdir, env={**os.environ, "TMPDIR": str(self.tmpdir)})

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import endings, fuzzy
+from .sandbox import run_command
 
 OUTPUT_LIMIT = 25_000
 BASH_TIMEOUT = 120
@@ -69,8 +70,7 @@ def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None,
                 network = bool(network_for(command)) if network_for else False
                 r = sandbox.run(command, network=network, timeout=BASH_TIMEOUT)
             else:
-                r = subprocess.run(command, shell=True, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                   timeout=BASH_TIMEOUT, cwd=workdir)
+                r = run_command(["/bin/sh", "-c", command], BASH_TIMEOUT, cwd=workdir)
         except subprocess.TimeoutExpired:
             return f"ERROR: command timed out after {BASH_TIMEOUT} seconds"
         return truncate(f"exit={r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}")
