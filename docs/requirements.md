@@ -215,7 +215,13 @@ Limits of the policy rows, which the tests do not hide:
 - REQ-34: the reader handles quoting, separators, pipes, subshells, command substitution and a
   fixed list of wrappers. A here-document, `eval`, `source` and a command word computed at run
   time are reported as unreadable: asked about in default mode, refused in plan and bypass
-  mode. In bypass mode this refuses some harmless commands.
+  mode. So is text in `$'...'` or `$"..."`. In bypass mode this refuses some harmless commands.
+  A variable assignment (`PATH=. ls`) is judged like a command of its own; no built-in rule allows
+  one, so it is asked about in default mode and refused in plan mode.
+- REQ-18: plan mode relies on the read-only rules. The sandbox still lets a command write to the
+  work tree in plan mode, so an option the rules do not know could change a file. The rules for
+  `rg`, `file`, `find` and `git` refuse words the shell would expand, which also refuses harmless
+  ones such as `git show $(git rev-parse HEAD)`.
 - REQ-19: there is no web tool, so the URL scope applies to URLs among the words of a `bash`
   command. The four levels are tool-wide and tool-specific rules in a file, session rules, and
   the answer of the person asked.

@@ -11,7 +11,7 @@ import re
 import shlex
 
 SEPARATOR = re.compile(r"[;|&()]+")
-ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=")
 KEYWORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "for", "in",
             "case", "esac", "select", "function", "{", "}", "!", "time", "[[", "]]"}
 PREFIXES = {"sudo", "doas", "env", "nohup", "nice", "command", "exec", "xargs", "builtin", "timeout"}
@@ -62,7 +62,8 @@ def _lift(text: str) -> tuple[str, list[str]]:
     while i < len(text):
         c = text[i]
         if c == "\\" and quote != "'":
-            out.append(text[i:i + 2])
+            if text[i + 1:i + 2] != "\n":   # the shell removes a backslash and the line break after it
+                out.append(text[i:i + 2])
             i += 2
             continue
         if quote == "'":
@@ -71,6 +72,8 @@ def _lift(text: str) -> tuple[str, list[str]]:
             quote = "'"
         elif c == '"':
             quote = "" if quote else '"'
+        elif not quote and text[i:i + 2] in ("$'", '$"'):
+            raise Unparseable("text in $'...' or $\"...\" is rewritten by the shell")
         elif text.startswith("$(", i) and not text.startswith("$((", i):
             end = _close(text, i + 2)
             inner.append(text[i + 2:end])
@@ -100,7 +103,8 @@ def split(command: str, _depth: int = 0) -> list[list[str]]:
     """The simple commands in ``command``, each as its list of words.
 
     Redirections stay in the word list (``>`` and the file name after it), so a
-    pattern can tell ``echo hi`` from ``echo hi > file``.
+    pattern can tell ``echo hi`` from ``echo hi > file``. Variable assignments are
+    listed as a command of their own: ``PATH=. ls`` is not the same as ``ls``.
     """
     if _depth > 8:
         raise Unparseable("nesting too deep")
@@ -126,16 +130,20 @@ def split(command: str, _depth: int = 0) -> list[list[str]]:
 
 
 def _unwrap(words: list[str], depth: int) -> list[list[str]]:
+    assigned = []
     while words and (words[0] in KEYWORDS or ASSIGNMENT.match(words[0])):
+        if words[0] not in KEYWORDS:
+            assigned.append(words[0])
         words = words[1:]
+    found = [assigned] if assigned else []
     if not words:
-        return []
+        return found
     head = words[0].rsplit("/", 1)[-1]
     if "$" in words[0] or PLACEHOLDER in words[0]:
         raise Unparseable("the command word is computed at run time")
     if head in REFUSED:
         raise Unparseable(f"{head} runs text this reader cannot see")
-    found = [words]
+    found.append(words)
     if head in SHELLS and "-c" in words[1:]:
         position = words.index("-c", 1)
         if position + 1 >= len(words):

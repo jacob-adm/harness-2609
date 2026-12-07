@@ -108,32 +108,55 @@ effect = "allow"
 read_only = true
 reason = "a search only changes which tools are listed"
 
+# The rules for rg, file, find and git start with a check for words the shell would expand
+# ($X, ${X}, $(...), {a,b}): the expansion could be an option that runs a program or writes a file.
+
 [[rule]]
 id = "read-only-commands"
 tool = "bash"
 effect = "allow"
 read_only = true
-command = '^(ls|cat|head|tail|wc|pwd|echo|true|false|which|file|stat|du|df|date|uname|whoami|printenv|grep|rg|diff|basename|dirname|realpath)(\s[^<>]*)?$'
+command = '^(ls|cat|head|tail|wc|pwd|echo|true|false|which|stat|du|df|date|uname|whoami|printenv|grep|diff|basename|dirname|realpath)(\s[^<>]*)?$'
 reason = "inspects without changing anything"
 match = ["ls -la", "cat a.txt", "grep -rn TODO src", "pwd", "echo hi"]
 no_match = ["rm a.txt", "python3 run.py", "lsblk", "echo hi > a.txt", "cat a >> b"]
+
+[[rule]]
+id = "read-only-rg"
+tool = "bash"
+effect = "allow"
+read_only = true
+command = '^rg(?!.*\s--(pre|hostname-bin))(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))(\s[^<>]*)?$'
+reason = "a search without an option that runs a program"
+match = ["rg TODO src", "rg -n 'foo$' .", "rg 'x{2}' ."]
+no_match = ["rg --pre ./run x .", "rg --pre=./run x", "rg --hostname-bin ./run x", "rg ${X---pre=./run} x", "rg x > out.txt"]
+
+[[rule]]
+id = "read-only-file"
+tool = "bash"
+effect = "allow"
+read_only = true
+command = '^file(?!.*\s(-\w*C|--c))(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))(\s[^<>]*)?$'
+reason = "names a file's type; -C would write a compiled magic file"
+match = ["file a.bin", "file -b a.bin"]
+no_match = ["file -C -m magic", "file -bC -m magic", "file --compile", "file ${X--C}"]
 
 [[rule]]
 id = "read-only-find"
 tool = "bash"
 effect = "allow"
 read_only = true
-command = '^find\s(?!(.*\s)?-(delete|exec|execdir|ok|okdir|fprint\w*|fls)(\s|$))[^<>]*$'
+command = '^find(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(?!(.*\s)?-(delete|exec|execdir|ok|okdir|fprint\w*|fls)(\s|$))[^<>]*$'
 reason = "find without an action that changes or runs something"
 match = ["find . -name '*.py'", "find src -type f"]
-no_match = ["find . -delete", "find . -name x -exec rm {} +", "finder", "find . > out.txt"]
+no_match = ["find . -delete", "find . -name x -exec rm {} +", "finder", "find . > out.txt", "find . ${X--delete}"]
 
 [[rule]]
 id = "read-only-git"
 tool = "bash"
 effect = "allow"
 read_only = true
-command = '^git\s(-C\s\S+\s)?(status|diff|log|show|rev-parse|ls-files|blame|describe)(\s(?!--output)[^<>\s]*)*$'
+command = '^git(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(-C\s\S+\s)?(status|diff|log|show|rev-parse|ls-files|blame|describe)(\s(?!--output)[^<>\s]*)*$'
 reason = "git commands that only report"
 match = ["git status", "git diff HEAD~1", "git log --oneline -5", "git -C sub status"]
-no_match = ["git commit -m x", "git push", "git checkout main", "git branch -D old", "git diff --output=x.patch", "git log > log.txt"]
+no_match = ["git commit -m x", "git push", "git checkout main", "git branch -D old", "git diff --output=x.patch", "git log > log.txt", "git diff ${X---output=x}", "git diff {--output=x,--stat}"]
