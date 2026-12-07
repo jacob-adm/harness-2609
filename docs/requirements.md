@@ -106,7 +106,7 @@ R10's "policy-as-code" is met by REQ-22.
 | Rec. | Requirement | Acceptance test | Status |
 |---|---|---|---|
 | R12 | **REQ-24** The harness is single-agent. It has no tool that starts a sub-agent. | The tool registry has no tool that starts another agent run. | Adopted |
-| R13 | **REQ-25** The harness runs as an Agent Client Protocol server over standard input and output. | A protocol client starts the server, opens a session, sends a prompt and receives the tool-call updates and the final answer, with a scripted model. | Adopted |
+| R13 | **REQ-25** The harness runs as an Agent Client Protocol server over standard input and output. | A protocol client starts the server, opens a session, sends a prompt and receives the tool-call updates and the final answer, with a scripted model. A permission request carries the whole call: the difference for an edit, the full command or arguments otherwise. | Adopted |
 | R13 | **REQ-26** No inter-agent protocol is used inside the runtime. | Follows from REQ-24; no A2A or ACP client code exists in the package. | Adopted |
 | R14 | **REQ-27** Skills are directories with a `SKILL.md` that has a name and description in its front matter. Only names and descriptions are in the prompt; a skill's body is loaded when the model asks for it. | With two skills installed, the first request holds two descriptions and no body. After the model requests one, its body is in the next request and the other's is not. | Adopted |
 | R14 | **REQ-28** External integrations are MCP servers. The harness is an MCP client; server tools are subject to REQ-06 and to the policy of REQ-19 and REQ-22. | A test MCP server's tool is listed, called through the policy, and logged under REQ-21. | Adopted |
@@ -183,14 +183,14 @@ open.
 | REQ-15 | `tests/test_harness.py` `Compacting.test_req15_*` | passing |
 | REQ-16 | `tests/test_harness.py` `Compacting.test_req16_*` | passing |
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
-| REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*` | passing |
+| REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*`, `tests/test_question.py` `AtATerminal.test_req18_*` | passing |
 | REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
 | REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
 | REQ-24 | `tests/test_acp.py` `SingleAgent.test_req24_*` | passing |
-| REQ-25 | `tests/test_acp.py` `OverStdio.test_req25_*`, `Sessions.test_req25_*` | passing |
+| REQ-25 | `tests/test_acp.py` `OverStdio.test_req25_*`, `Sessions.test_req25_*`; `tests/test_question.py` `InAnEditor.test_req25_*` | passing |
 | REQ-26 | `tests/test_acp.py` `SingleAgent.test_req26_*` | passing |
 | REQ-27 | `tests/test_skills_deferred.py` `Skills.test_req27_*` | passing |
 | REQ-28 | `tests/test_mcp.py` `Client.test_req28_*` | passing |
