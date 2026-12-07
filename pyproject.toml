@@ -16,4 +16,4 @@ h2609 = "h2609.cli:main"
 packages = ["h2609"]
 
 [tool.setuptools.package-data]
-h2609 = ["models.json", "default_policy.toml", "skill_rules.toml"]
+h2609 = ["models.json", "default_policy.toml", "sandbox_limits.toml", "skill_rules.toml"]

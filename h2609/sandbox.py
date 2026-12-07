@@ -18,15 +18,11 @@ import signal
 import subprocess
 import sys
 import tempfile
+import tomllib
 from dataclasses import dataclass
 
-CREDENTIALS = ("~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.config/anthropic", "~/.config/gh",
-               "~/.config/gcloud", "~/.docker/config.json", "~/.kube", "~/.azure", "~/.git-credentials",
-               "~/.config/git/credentials", "~/.pypirc", "~/.cargo/credentials.toml", "~/.config/h2609/mcp.json")
-# The variables a command gets, with every LC_ one. Any other may hold a secret, so the user has to name it.
-ENVIRONMENT = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TERM", "COLORTERM", "TZ", "TMPDIR", "CI",
-               "PYTHONPATH", "VIRTUAL_ENV", "CONDA_PREFIX", "PYENV_ROOT", "NVM_DIR", "JAVA_HOME", "GOPATH", "GOROOT",
-               "CARGO_HOME", "RUSTUP_HOME", "SDKROOT", "DEVELOPER_DIR")
+LIMITS = tomllib.loads((pathlib.Path(__file__).parent / "sandbox_limits.toml").read_text(encoding="utf-8"))
+CREDENTIALS, ENVIRONMENT = tuple(LIMITS["credentials"]), frozenset(LIMITS["environment"])
 DEVICES = ("/dev/null", "/dev/tty", "/dev/stdout", "/dev/stderr", "/dev/dtracehelper")
 
 

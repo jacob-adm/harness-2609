@@ -1,0 +1,15 @@
+# What commands in the sandbox cannot read, and which environment variables they get.
+
+# The file tools are held to the same list.
+credentials = [
+    "~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.config/anthropic", "~/.config/gh", "~/.config/gcloud",
+    "~/.docker/config.json", "~/.kube", "~/.azure", "~/.git-credentials", "~/.config/git/credentials", "~/.pypirc",
+    "~/.cargo/credentials.toml", "~/.config/h2609/mcp.json",
+]
+
+# With every variable whose name begins with LC_. Any other may hold a secret, so the user has to name it (--pass-env).
+environment = [
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TERM", "COLORTERM", "TZ", "TMPDIR", "CI",
+    "PYTHONPATH", "VIRTUAL_ENV", "CONDA_PREFIX", "PYENV_ROOT", "NVM_DIR", "JAVA_HOME", "GOPATH", "GOROOT",
+    "CARGO_HOME", "RUSTUP_HOME", "SDKROOT", "DEVELOPER_DIR",
+]
