@@ -185,7 +185,7 @@ open.
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
 | REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*` | passing |
 | REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
-| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
+| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
@@ -256,6 +256,9 @@ Limits of the sandbox and log rows:
   resolved path, not by the operating system.
 - Commands that write outside the work tree as a side effect, such as package managers filling a
   cache in the home directory, fail under the sandbox.
+- A command's processes are stopped when the command ends or times out, so a server started in the
+  background does not outlive its call. On Linux this holds for every process. On macOS, and with
+  `--no-sandbox`, a process that moves to its own session is not stopped.
 - `--no-sandbox` turns the sandbox off. The decision is still logged for every call.
 - REQ-21: the log is written outside the directories a sandboxed command can write. An entry
   that is changed, removed or reordered breaks the chain. Entries cut from the end leave a shorter

@@ -10,12 +10,13 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 from h2609 import sandbox as sandbox_module
 from h2609.actionlog import ActionLog, verify
-from h2609.cli import build_agent, main
+from h2609.cli import build_agent, main, run_check
 from h2609.policy import DEFAULT_POLICY, Policy, PolicyError, load_rules
 from h2609.provider import Response, ScriptedModel, text, tool_use
 from h2609.sandbox import Sandbox, SandboxError, platform_sandbox
@@ -174,6 +175,45 @@ class StandardInput(unittest.TestCase):
         for make_tool in tools:
             with self.subTest(tools=make_tool):
                 self.assertEqual(self.left_after(make_tool), repr(("exit=0\nstdout:\n\nstderr:\n", "for the harness\n")))
+
+
+class EndOfCommand(Dirs):
+    """When the harness says a command has ended, nothing of it is still running."""
+
+    def boxes(self):
+        return [Sandbox(self.work, self.tmp, enabled=False)] + ([self.box] if HAS_SANDBOX else [])
+
+    def assert_stopped(self):
+        """The command's background part would write this file after two seconds."""
+        time.sleep(2.5)
+        self.assertFalse((self.work / "late.txt").exists())
+
+    def test_req20_a_timed_out_command_and_its_children_are_stopped(self):
+        for box in self.boxes():
+            with self.subTest(enabled=box.enabled):
+                start = time.monotonic()
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    box.run("(sleep 2; touch late.txt) | cat; echo x", timeout=1)
+                self.assertLess(time.monotonic() - start, 2)
+                self.assert_stopped()
+
+    def test_req20_a_process_left_in_the_background_ends_with_the_command(self):
+        for box in self.boxes():
+            with self.subTest(enabled=box.enabled):
+                done = box.run("(sleep 2; touch late.txt) > /dev/null 2>&1 & echo started", timeout=10)
+                self.assertEqual((done.returncode, done.stdout), (0, "started\n"))
+                self.assert_stopped()
+
+    def test_req20_output_that_is_not_utf8_is_shown_with_replacement_characters(self):
+        for box in self.boxes():
+            with self.subTest(enabled=box.enabled):
+                self.assertEqual(box.run("printf 'a\\377b'").stdout, "a\ufffdb")
+
+    def test_req32_a_finish_check_that_times_out_counts_as_failed(self):
+        box = Sandbox(self.work, self.tmp, enabled=False)
+        passed, output = run_check(box, "sleep 5", timeout=0.5)
+        self.assertFalse(passed)
+        self.assertIn("timed out after 0.5 seconds", output)
 
 
 class FileToolLimits(Dirs):
