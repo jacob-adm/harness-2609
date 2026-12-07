@@ -61,15 +61,19 @@ class Skill:
 
 def front_matter(source: str) -> tuple[dict, str]:
     """The ``key: value`` lines between the opening ``---`` lines, and the rest of the file."""
-    lines = source.splitlines()
+    lines = source.removeprefix("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---" or "---" not in [l.strip() for l in lines[1:]]:
         return {}, source
     end = [l.strip() for l in lines[1:]].index("---") + 1
     fields = {}
+    folded = None   # the key whose value is on the indented lines below it
     for line in lines[1:end]:
         key, colon, value = line.partition(":")
-        if colon and key.strip() and not line[:1].isspace():
-            fields[key.strip()] = value.strip().strip("\"'")
+        if folded and (line[:1].isspace() or not line.strip()):
+            fields[folded] = f"{fields[folded]} {line.strip()}".strip()
+        elif colon and key.strip() and not line[:1].isspace():
+            folded = key.strip() if value.strip() in (">", "|", ">-", "|-", ">+", "|+") else None
+            fields[key.strip()] = "" if folded else value.strip().strip("\"'")
     return fields, "\n".join(lines[end + 1:])
 
 
@@ -150,7 +154,7 @@ def skill_tool(skills: list[Skill]) -> Tool:
     def load(name: str) -> str:
         if name not in offered:
             raise KeyError(f"no skill named {name}; skills: {', '.join(sorted(offered))}")
-        return truncate(f'<skill name="{name}">\n{offered[name].checked_body()}\n</skill>')
+        return truncate(f'<skill name="{name}" directory="{offered[name].directory}">\n{offered[name].checked_body()}\n</skill>')
     return Tool("load_skill", "Load the instructions of one skill listed in the system prompt.",
                 {"name": {"type": "string", "description": "The skill's name."}}, ["name"], load,
                 trusted_output=True)

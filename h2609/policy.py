@@ -70,7 +70,9 @@ class Rule:
         if self.url is not None:
             return unit.words is not None and any(self.url.search(u) for u in shellsplit.urls(unit.words))
         if self.path is not None:
-            return unit.path is not None and any(fnmatch.fnmatchcase(unit.path, p) for p in spellings(self.path))
+            return unit.path is not None and any(
+                fnmatch.fnmatchcase(unit.path, p)   # an answer was given for one file, wherever a link leads later
+                for p in (spellings(self.path) if self.level == "file" else (self.path,)))
         if self.raw is not None:
             return unit.raw is not None and bool(self.raw.search(unit.raw))
         return unit.raw is None    # a rule with no pattern covers every command or path of its tool
@@ -130,6 +132,8 @@ def _compile(table: dict, source: str) -> Rule:
     scopes = [s for s in ("command", "url", "path", "raw") if s in table]
     if len(scopes) > 1:
         raise PolicyError(f"{source}: rule {rule_id}: give one of command, url, path, raw")
+    if "raw" in table and effect != "deny":
+        raise PolicyError(f"{source}: rule {rule_id}: a raw pattern can only deny")
     if table.get("floor") and effect != "deny":
         raise PolicyError(f"{source}: rule {rule_id}: a floor rule must deny")
     if table.get("network") and (effect != "allow" or not ({"command", "url"} & set(table))):
@@ -227,14 +231,15 @@ class Policy:
                 return Decision("deny", rule.id, rule.reason)
         rules = [r for r in (*self._session, *self._rules) if not r.floor]
         if self._mode != "bypass":
-            for rule in rules:
-                if rule.raw is not None and rule.effect == "deny" and rule.matches(tool, units[0]):
+            for rule in rules:   # of a line that cannot be read, the crude split is judged too
+                if rule.effect == "deny" and any(rule.matches(tool, u) for u in (units if unreadable else units[:1])):
                     return Decision("deny", rule.id, rule.reason)
+        line = next((r for r in self._session if r.raw is not None and r.effect == "allow" and self._mode == "default"
+                     and r.matches(tool, units[0])), None)   # this very line was allowed for the session
         if unreadable:
+            if line is not None:
+                return Decision("allow", line.id, line.reason)
             if self._mode == "default":
-                for rule in self._session:   # this very line was allowed for the session
-                    if rule.raw is not None and rule.effect == "allow" and rule.matches(tool, units[0]):
-                        return Decision("allow", rule.id, rule.reason)
                 return Decision("ask", "unreadable-command", f"the command cannot be read: {unreadable}")
             return Decision("deny", "unreadable-command",
                             f"the command cannot be read, so it cannot be checked: {unreadable}")
@@ -247,6 +252,8 @@ class Policy:
         for effect in ("deny", "ask"):
             for verdict in verdicts:
                 if verdict.effect == effect:
+                    if effect == "ask" and line is not None:
+                        return Decision("allow", line.id, line.reason)
                     if effect == "ask" and self._mode == "plan":
                         return Decision("deny", "plan-mode", "plan mode runs only what a read-only rule allows")
                     return verdict
@@ -267,16 +274,13 @@ class Policy:
         return Decision("ask", "no-rule", "no rule allows this")
 
     def _remember(self, tool: str, args: dict) -> None:
-        """Allow for the session: these commands, this line if it cannot be read, this file, or this tool."""
-        units, unreadable = units_for(tool, args, self._workdir)
-        for unit in units[:1] if unreadable or tool != "bash" else units[1:]:
-            if unit.words is not None:
-                scope = {"command": re.compile(r"\A" + re.escape(shellsplit.text_of(unit.words)) + r"\Z")}
-            elif unit.raw is not None:
-                scope = {"raw": re.compile(r"\A" + re.escape(unit.raw) + r"\Z")}
-            else:
-                scope = {"path": glob.escape(unit.path)} if unit.path is not None else {}
-            self.add_session_rule(Rule(id=f"session-{len(self._session) + 1}", tool=tool, effect="allow", **scope))
+        """Allow for the session: this command line as a whole, this tool on this file, or this tool."""
+        unit = units_for(tool, args, self._workdir)[0][0]
+        if unit.raw is not None:
+            scope = {"raw": re.compile(r"\A" + re.escape(unit.raw) + r"\Z")}
+        else:
+            scope = {"path": glob.escape(unit.path)} if unit.path is not None else {}
+        self.add_session_rule(Rule(id=f"session-{len(self._session) + 1}", tool=tool, effect="allow", **scope))
 
     def check(self, tool: str, args: dict) -> Decision:
         """Decide, and settle an 'ask' with the person at the keyboard when there is one."""

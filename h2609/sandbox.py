@@ -11,6 +11,7 @@ them. They are held to the same write and read limits by a check on the resolved
 """
 from __future__ import annotations
 
+import atexit
 import os
 import pathlib
 import shutil
@@ -18,6 +19,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import tomllib
 from dataclasses import dataclass
 
@@ -58,24 +60,55 @@ def environment(names=()) -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k in ENVIRONMENT or k.startswith("LC_") or k in names}
 
 
+_running: set[int] = set()   # the process groups of commands that have not ended
+_ending = threading.Event()
+
+
+@atexit.register
+def stop_commands() -> None:
+    """The harness is ending. A command in an editor session runs in a thread that nobody waits for."""
+    _ending.set()
+    for group in list(_running):
+        _kill(group)
+
+
+def _kill(group: int) -> None:
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):   # nothing is left; macOS says the second
+        pass
+
+
 def run_command(argv: list[str], timeout: float, **options) -> subprocess.CompletedProcess:
     """Run a command to its end. When this returns or raises, its process group has been stopped.
 
     It gets no standard input: the harness's own may be the protocol stream of an editor.
     """
+    if _ending.is_set():
+        raise SandboxError("the harness is ending")
     process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, encoding="utf-8", errors="replace", start_new_session=True, **options)
+    _running.add(process.pid)
     try:
         out, err = process.communicate(timeout=timeout)
         return subprocess.CompletedProcess(argv, process.returncode, out, err)
     finally:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):   # nothing is left; macOS says the second
-            pass
+        _kill(process.pid)
+        _running.discard(process.pid)
         process.wait()
         process.stdout.close()
         process.stderr.close()
+
+
+def local_sockets() -> list[str]:
+    """The sockets in the file system that a program on this Linux system is listening on now."""
+    try:
+        lines = pathlib.Path("/proc/net/unix").read_text(errors="replace").splitlines()[1:]
+    except OSError:
+        return []
+    paths = {os.path.realpath(fields[7]) for fields in (line.split(None, 7) for line in lines)
+             if len(fields) == 8 and fields[7].startswith("/")}
+    return sorted(p for p in paths if os.path.exists(p) and not os.path.isdir(p))
 
 
 def _inside(path: pathlib.Path, parent: pathlib.Path) -> bool:
@@ -140,6 +173,8 @@ class Sandbox:
                     argv += ["--ro-bind", "/dev/null", str(credential)]
             if not network:
                 argv.append("--unshare-net")
+                for path in local_sockets():   # they are files, so the line above does not close them
+                    argv += ["--ro-bind", "/dev/null", path]
             return argv + ["--unshare-pid", "--die-with-parent", "--chdir", str(self.workdir), "/bin/bash", "-c", command]
         raise SandboxError("no sandbox on this system: sandbox-exec (macOS) or bwrap (Linux) is needed")
 

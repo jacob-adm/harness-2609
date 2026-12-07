@@ -73,6 +73,7 @@ class Calls(Workdir):
         self.assertEqual(agent.run("task").status, "answered")
         json.dumps(agent.messages[-2], ensure_ascii=False).encode("utf-8")
         self.assertTrue(verify(log.path)[0])
+        self.assertEqual([json.loads(e).get("outcome") for e in log.path.read_text().splitlines()], [None, "ok"])
 
     def test_req21_long_text_inside_nested_arguments_is_shortened_too(self):
         log = ActionLog(self.dir / "run.jsonl")
@@ -102,7 +103,7 @@ class ForThisSession(Workdir):
         for other in ("python3 deploy.py", line + "\npython3 deploy.py", line + "\n", "cat > notes.md <<EOF"):
             self.assertEqual(policy.decide("bash", {"command": other}).effect, "ask", other)
 
-    def test_req19_for_this_session_holds_where_a_rule_asks_and_not_where_one_denies(self):
+    def test_req19_for_this_session_holds_where_a_rule_asks(self):
         own = self.dir / "own"
         own.mkdir()
         (own / "policy.toml").write_text(RULE.replace('"deny"', '"ask"'))
@@ -252,6 +253,7 @@ class Ending(CommandLine):
         self.run_cli("--help", server=server)
         return subprocess.Popen([sys.executable, "-m", "h2609.cli", "--no-sandbox", "--mode", "bypass", "--model", "m", *flags],
                                 cwd=self.work, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler),   # ignored in a background job
                                 env={**os.environ, "HOME": str(self.home), "PYTHONPATH": str(ROOT)})
 
     def ended(self, process, number):

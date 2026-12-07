@@ -66,7 +66,10 @@ def interrupted(*_) -> None:
 
 def ask_to_continue() -> bool:
     print("\nThe model has made the same tool call three times in a row.", file=sys.stderr)
-    return input("Let it continue? [y]es / [n]o: ").strip().lower() in ("y", "yes")
+    try:
+        return input("Let it continue? [y]es / [n]o: ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
 
 
 def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Path | None = None,
@@ -117,17 +120,25 @@ def review_memory(inbox: Inbox, args) -> int:
         if args.memory_accept is not None:
             print(f"added to {inbox.accept(args.memory_accept)}")
         elif args.memory_reject is not None:
-            print(f"discarded: {inbox.reject(args.memory_reject)['fact']}")
+            print(printable(f"discarded: {inbox.reject(args.memory_reject)['fact']}"))
         else:
             for entry in inbox.entries():
-                print(f"{entry['id']}\t{entry['root']}\t{entry['fact']}")
-    except KeyError as error:
-        print(f"h2609: {error.args[0]}", file=sys.stderr)
+                print(entry["id"], printable(entry["root"]), printable(entry["fact"]), sep="\t")
+    except (KeyError, OSError, ValueError) as error:
+        print(f"h2609: {error.args[0] if isinstance(error, KeyError) else error}", file=sys.stderr)
         return 1
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return start(argv)
+    except KeyboardInterrupt:   # before or after the run, which reports its own
+        print("h2609: interrupted", file=sys.stderr)
+        return 130
+
+
+def start(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="h2609", description="Run a coding task in the current directory.")
     parser.add_argument("task", nargs="?")
     parser.add_argument("--verify-log", metavar="FILE", help="check a run's action log and exit")
@@ -208,7 +219,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"h2609: {error}", file=sys.stderr)
         return 2
     for name in (signal.SIGTERM, signal.SIGHUP):   # end like Ctrl-C does: servers are closed, the hash is printed
-        signal.signal(name, interrupted)
+        if signal.getsignal(name) is not signal.SIG_IGN:   # nohup
+            signal.signal(name, interrupted)
     stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
 
     def new_log(suffix: str = "") -> ActionLog:

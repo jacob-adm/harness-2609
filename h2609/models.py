@@ -32,6 +32,8 @@ def load_models(*extra: pathlib.Path) -> dict:
             check(info, f"{path}: model {model_id}")
         data["models"].update(more.get("models", {}))
         data["default"] = more.get("default", data["default"])
+        if not isinstance(data["default"], str):
+            raise ModelError(f"{path}: default must be the name of a model")
     return data
 
 
@@ -48,6 +50,9 @@ def check(info, name: str) -> None:
     for key in ("input_per_mtok", "output_per_mtok", "cache_write_multiplier", "cache_read_multiplier", "timeout"):
         if type(info.get(key, 1)) not in (int, float) or info.get(key, 1) < 0:
             raise ModelError(f"{name}: {key} must be a number")
+    for key in ("provider", "api_key_env", "effort"):
+        if not isinstance(info.get(key, ""), str):
+            raise ModelError(f"{name}: {key} must be text")
     if "base_url" in info and not str(info["base_url"]).startswith(("http://", "https://")):
         raise ModelError(f"{name}: base_url must begin with http:// or https://")
     if info.get("edit_match", "exact") not in EDIT_MATCH:

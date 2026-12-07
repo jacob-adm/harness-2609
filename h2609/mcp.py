@@ -52,7 +52,7 @@ class Server:
                 raise McpError(f"{name}: unsupported protocol version {answer.get('protocolVersion')!r}")
             self.instructions = str(answer.get("instructions") or "")[:INSTRUCTIONS_LIMIT]
             self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        except McpError:
+        except BaseException:   # the harness may be ending
             self.close()
             raise
 
@@ -181,6 +181,10 @@ def connect(config: pathlib.Path, warn=lambda message: None) -> tuple[list[Serve
             warn(f"MCP server {name} was left out: {type(error).__name__}: {error}")
             if server is not None:
                 server.close()
+        except BaseException:
+            for one in {*servers, *([server] if server else [])}:
+                one.close()
+            raise
     return servers, tools
 
 
