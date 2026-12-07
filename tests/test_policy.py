@@ -175,6 +175,12 @@ class Scopes(unittest.TestCase):
         self.assertEqual(p.decide("search_replace", {"path": "docs/a.md"}).effect, "ask")
         self.assertEqual(p.decide("write_file", {"path": "src/a.py"}).effect, "ask")
 
+    def test_a_tool_wide_rule_allows_for_every_tool(self):
+        p = policy(extra=(Rule(id="notes", tool="*", effect="allow", path="/work/notes/*"),))
+        for tool in ("read_file", "write_file", "search_replace"):
+            self.assertEqual(p.decide(tool, {"path": "notes/a.md"}).effect, "allow", tool)
+        self.assertEqual(p.decide("write_file", {"path": "src/a.md"}).effect, "ask")
+
     def test_url_scope_allows_and_refuses(self):
         allow = Rule(id="curl", tool="bash", effect="allow", command=re.compile(r"^curl(\s|$)"))
         deny = Rule(id="no-example", tool="bash", effect="deny", url=re.compile(r"^https?://([^/]*\.)?example\.com(/|$)"))

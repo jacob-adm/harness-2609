@@ -18,8 +18,9 @@ class AnthropicModel:
 
     def complete(self, system: str, messages: list[dict], tools: list[dict]) -> Response:
         request = dict(model=self.model_id, max_tokens=self.info["max_tokens"], system=system,
-                       messages=messages, cache_control={"type": "ephemeral"},
-                       output_config={"effort": self.info["effort"]})
+                       messages=messages, output_config={"effort": self.info["effort"]})
+        if self.info.get("cache_control"):
+            request["cache_control"] = self.info["cache_control"]
         if tools:
             request["tools"] = tools
         try:

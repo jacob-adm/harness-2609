@@ -3,6 +3,7 @@
   "models": {
     "claude-opus-5-5": {
       "provider": "anthropic",
+      "cache_control": {"type": "ephemeral"},
       "context_window": 1000000,
       "max_tokens": 16000,
       "effort": "high",
@@ -14,6 +15,7 @@
     },
     "claude-haiku-5-5": {
       "provider": "anthropic",
+      "cache_control": {"type": "ephemeral"},
       "context_window": 1000000,
       "max_tokens": 16000,
       "effort": "medium",

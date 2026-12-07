@@ -1,6 +1,8 @@
 """Acceptance tests for the minimum viable harness. Each test names its requirement."""
+import ast
 import pathlib
 import re
+import shutil
 import tempfile
 import unittest
 
@@ -83,6 +85,19 @@ class Tools(Workdir):
     def test_req05_the_builtin_tools_are_exactly_four(self):
         self.assertEqual(sorted(builtin_tools(self.dir)), ["bash", "read_file", "search_replace", "write_file"])
 
+    def test_req17_code_is_searched_with_ripgrep_globs_and_traversal_without_a_question(self):
+        (self.dir / "src" / "deep").mkdir(parents=True)
+        (self.dir / "src" / "deep" / "found.py").write_text("def needle():\n    pass\n")
+        (self.dir / "src" / "other.txt").write_text("nothing\n")
+        lines = ["grep -rn needle src", "ls src/*/*.py", "find . -name '*.py'"] + (["rg -n needle"] if shutil.which("rg") else [])
+        for line in lines:
+            with self.subTest(command=line):
+                model = ScriptedModel([call(1, "bash", command=line), answer()])
+                build_agent(model, self.dir, mode="plan", sandbox=False).run("find it")   # plan mode: nobody is asked
+                shown = model.requests[1]["messages"][-1]["content"][0]["content"]
+                self.assertIn("found.py", shown)
+                self.assertNotIn("other.txt", shown)
+
     def test_req05_bash_reports_exit_code_and_output_is_cut_at_the_limit(self):
         tools = builtin_tools(self.dir)
         self.assertTrue(tools["bash"].run(command="echo hi; exit 3").startswith("exit=3\nstdout:\nhi"))
@@ -116,8 +131,17 @@ class Context(Workdir):
         system = build_agent(ScriptedModel([]), self.dir / "sub", user_dir=user).system
         positions = [system.index(s) for s in ("USER RULE", "ROOT RULE", "NESTED RULE")]
         self.assertEqual(positions, sorted(positions))
+        self.assertLess(system.index("<context "), 2000, "the files are not near the top of the prompt")
         for path in (user / "AGENTS.md", self.dir / "AGENTS.md", self.dir / "sub" / "CLAUDE.md"):
             self.assertIn(f'<context path="{path}">', system)
+
+    def test_req09_skills_and_server_instructions_come_after_the_context_files(self):
+        (self.dir / "AGENTS.md").write_text("ROOT RULE")
+        skill = self.dir / "userconf" / "skills" / "s"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: s\ndescription: A SKILL LINE\n---\nbody")
+        system = build_agent(ScriptedModel([]), self.dir, user_dir=self.dir / "userconf").system
+        self.assertLess(system.index("ROOT RULE"), system.index("A SKILL LINE"))
 
     def test_req10_a_subtree_file_is_surfaced_once_when_a_tool_touches_it(self):
         (self.dir / "pkg").mkdir()
@@ -194,9 +218,9 @@ class Compacting(Workdir):
 
 class Dependencies(unittest.TestCase):
     BANNED = ("langchain", "langgraph", "autogen", "crewai", "llama-index", "llama_index", "pydantic-ai",
-              "genkit", "google-adk", "semantic-kernel",                      # REQ-30
+              "genkit", "google-adk", "google.adk", "semantic-kernel",        # REQ-30
               "chromadb", "faiss", "pinecone", "qdrant", "weaviate", "lancedb", "milvus",
-              "sentence-transformers", "voyageai", "pgvector")                 # REQ-17
+              "sentence-transformers", "voyageai", "pgvector", "sqlite-vec")   # REQ-17
 
     def test_req17_req30_no_framework_and_no_vector_store_is_declared(self):
         declared = (ROOT / "pyproject.toml").read_text().lower()
@@ -206,11 +230,33 @@ class Dependencies(unittest.TestCase):
             self.assertNotIn(name, dependencies)
 
     def test_req17_req30_the_package_imports_none_of_them(self):
-        modules = [n.replace("-", "_") for n in self.BANNED]
-        for path in (ROOT / "h2609").glob("*.py"):
-            for line in path.read_text().splitlines():
-                if line.startswith(("import ", "from ")):
-                    self.assertNotIn(line.split()[1].split(".")[0], modules, f"{path.name}: {line}")
+        for path in (ROOT / "h2609").rglob("*.py"):
+            self.assertEqual(self.banned_imports(path.read_text()), [], path.name)
+
+    def test_req17_req30_the_import_check_finds_what_it_should(self):
+        for line in ("import langchain", "from langchain_core.messages import X", "def f():\n    import faiss", "import os, crewai",
+                     "from google.adk import agents", "from google import adk", "from autogen_agentchat import x", "import sqlite_vec",
+                     "import importlib\nimportlib.import_module('langgraph.graph')", "__import__('chromadb')"):
+            with self.subTest(line=line):
+                self.assertEqual(len(self.banned_imports(line)), 1)
+        self.assertEqual(self.banned_imports("import json\nfrom . import mcp\nfrom google import other\nx = 'langchain'"), [])
+
+    def banned_imports(self, source):
+        """Modules a source file imports, at any depth, whose name is or begins with a banned one."""
+        names = []
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Import):
+                names += [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                full = [f"{node.module}.{a.name}" for a in node.names]
+                names += [node.module] if not any(map(self.is_banned, full)) else full[:1]
+            elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) \
+                    and getattr(node.func, "attr", getattr(node.func, "id", "")) in ("import_module", "__import__"):
+                names.append(str(node.args[0].value))
+        return [n for n in names if self.is_banned(n)]
+
+    def is_banned(self, module):
+        return any(re.match(re.escape(n.replace("-", "_")) + r"(?![a-z0-9])", module) for n in self.BANNED)
 
 
 if __name__ == "__main__":
