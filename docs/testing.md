@@ -9,7 +9,7 @@ What was run, on what, and what it found. Every command here can be repeated.
 | Injected faults | Done |
 | Live scenarios with a local model (gpt-oss:20b) | Done |
 | Live scenarios with Claude (Haiku 5.5 and Opus 5.5) | Done |
-| A session in an editor (Zed) | Started, not completed |
+| A session in an editor (Zed) | Done |
 
 ## The suite
 
@@ -122,6 +122,29 @@ reports none, left out. Opus ran after the two corrections below.
 Requirements with no live scenario: REQ-04 is covered by using this adapter at all; REQ-16 by the
 injected faults; REQ-08, REQ-17, REQ-24, REQ-26 and REQ-30 are about what the package does not
 contain, which a run cannot show.
+
+## A session in an editor
+
+Zed 1.31.0 on macOS with gpt-oss:20b. In Zed's `settings.json`:
+
+```json
+{"agent_servers": {"h2609": {"type": "custom", "command": "h2609", "args": ["--acp", "--model", "MODEL"]}}}
+```
+
+The task was to run `cat` with no arguments, fix a bug and run the tests. The checks were the file,
+its test and the action log.
+
+- First session, not completed: Zed started the harness, opened a session and showed each tool
+  call. The permission card for the edit named the file and not the change, which is a defect. The
+  editor window closed before the question was answered; why is not known.
+- Second session, after the fix, completed: `cat` ended at once and did not disturb the protocol,
+  which uses the same standard input. The card showed the difference, the edit was made after
+  *Allow* and not before, the tests ran without a question under their rule, and the answer
+  arrived. The test passes and the log of ten entries verifies.
+
+The messages in both directions and the log of the second session are in
+[evidence/zed-session.json](evidence/zed-session.json). Paths are shortened to `BASE`, so the
+hashes in that copy of the log do not verify.
 
 ## What the campaign found
 
