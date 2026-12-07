@@ -118,6 +118,16 @@ class Contract(Workdir):
         result = second["messages"][-1]["content"][0]
         self.assertEqual((result["type"], result["tool_use_id"]), ("tool_result", "call_1"))
 
+    @unittest.skipUnless(HAS_ANTHROPIC, "the anthropic library is not installed in this interpreter")
+    def test_req03_cache_breakpoints_and_effort_are_sent_as_the_model_data_says(self):
+        from h2609.anthropic_provider import AnthropicModel
+        for extra in ({}, {"cache_control": {"type": "ephemeral", "ttl": "1h"}}):
+            client = FakeAnthropicClient([([text("hi")], "end_turn")])
+            info = {**self.INFO, "provider": "anthropic", "effort": "low", **extra}
+            AnthropicModel("test-model", info, client=client).complete("s", [{"role": "user", "content": [text("x")]}], [])
+            self.assertEqual(client.requests[0].get("cache_control"), extra.get("cache_control"))
+            self.assertEqual(client.requests[0]["output_config"], {"effort": "low"})
+
     def test_req04_the_generic_adapter_passes_the_contract(self):
         server = ChatServer(self, [chat_reply(calls=[("call_1", "read_file", '{"path": "a.txt"}')], finish="tool_calls"),
                                    chat_reply("It says alpha.")])
@@ -256,7 +266,7 @@ class ModelData(Workdir):
 
     def test_req03_every_built_in_entry_carries_the_fields_the_adapter_reads(self):
         for name, info in load_models()["models"].items():
-            for key in ("provider", "context_window", "max_tokens", "effort", "input_per_mtok",
+            for key in ("provider", "context_window", "max_tokens", "effort", "cache_control", "input_per_mtok",
                         "output_per_mtok", "cache_write_multiplier", "cache_read_multiplier", "refusal_fallback"):
                 self.assertIn(key, info, f"{name}: {key}")
 

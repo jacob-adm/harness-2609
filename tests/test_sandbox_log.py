@@ -250,7 +250,7 @@ class SandboxSetup(Dirs):
         def no_model(*args):
             raise AssertionError("the command line reached the model")
         refuse_model = mock.patch.dict(sys.modules, {"h2609.anthropic_provider": mock.Mock(AnthropicModel=no_model)})
-        with mock.patch("h2609.cli.platform_sandbox", return_value=None), refuse_model:
+        with mock.patch("h2609.sandbox.platform_sandbox", return_value=None), refuse_model:
             self.assertEqual(main(["some task"]), 2)   # the command line refuses to start
 
     def test_req20_the_linux_command_line_binds_only_the_two_writable_directories(self):

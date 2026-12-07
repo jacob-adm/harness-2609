@@ -59,6 +59,7 @@ class Agent:
     finish_check: Callable[[], tuple[bool, str]] | None = None  # run by the harness after a final answer
     observer: Callable[[str, dict], None] | None = None  # told about answers and tool calls as they happen
     messages: list[dict] = field(default_factory=list)
+    task: dict | None = None   # the message that holds the current task
     turns: int = 0
     cost: float = 0.0
     context_tokens: int = 0
@@ -69,11 +70,13 @@ class Agent:
 
     def run(self, task: str, keep: bool = False) -> Result:
         """Run one task. With ``keep``, the task continues the conversation already held."""
-        if keep and self.messages:
-            self.messages.append({"role": "user", "content": [text(task)]})
-        else:
-            self.messages = [{"role": "user", "content": [text(task)]}]
+        self.task = {"role": "user", "content": [text(task)]}
+        held = self.messages if keep else []
+        if held and any(b.get("type") == "tool_use" for b in held[-1]["content"]):
+            held = held[:-1]   # calls that never got a result: providers reject the conversation
+        self.messages = [*held, self.task]
         self.turns = self.malformed_streak = self.repeat_streak = 0
+        self.cost = 0.0
         self._last_calls = ""
         for policy in self.policies:   # caps count per task
             if hasattr(policy, "new_task"):
@@ -110,6 +113,8 @@ class Agent:
                     self.messages.append({"role": "user", "content": self._run_tools(response.tool_calls)})
                     continue
                 fault = ("was cut off at the output limit" if response.stop_reason == "max_tokens" else
+                         "was cut off at the end of the context window"
+                         if response.stop_reason == "model_context_window_exceeded" else
                          "was empty" if not response.text.strip() else "")
                 if fault:
                     self.malformed_streak += 1
@@ -130,7 +135,7 @@ class Agent:
         except StopRun as stop:
             return self._result("stopped", reason=str(stop))
         except ContextOverflow:
-            return self._result("error", reason="the conversation does not fit the context window after compaction")
+            return self._result("error", reason="the conversation does not fit the context window and cannot be made smaller")
         except ProviderError as error:
             return self._result("error", reason=str(error))
 
@@ -158,6 +163,11 @@ class Agent:
                 raise
             return self.model.complete(self.system, self.messages, schemas)
 
+    def _log_decision(self, call: dict, args, effect: str, rule: str, reason: str) -> None:
+        if self.log is not None:
+            self.log.record("decision", call["name"], args if isinstance(args, dict) else {"arguments": args},
+                            call=call["id"], effect=effect, rule=rule, reason=reason)
+
     def _run_tools(self, calls: list[dict]) -> list[dict]:
         blocks: list[dict] = []
         surfaced: list[str] = []
@@ -168,21 +178,23 @@ class Agent:
             try:
                 problem = malformed(tool, args)
                 if problem:
+                    self._log_decision(call, args, "deny", "malformed-call", problem)
                     raise ValueError(f"malformed call to {call['name']}: {problem}")
-                decision = self.gate(call["name"], args) if self.gate else None
+                try:
+                    decision = self.gate(call["name"], args) if self.gate else None
+                except Exception as error:
+                    self._log_decision(call, args, "deny", "policy-error", f"{type(error).__name__}: {error}")
+                    raise
                 refused = decision is not None and not decision.allowed
-                if self.log is not None:
-                    self.log.record("decision", call["name"], args, call=call["id"],
-                                    effect="deny" if refused else "allow",
-                                    rule=getattr(decision, "rule", "no-gate"),
-                                    reason=getattr(decision, "reason", ""))
+                self._log_decision(call, args, "deny" if refused else "allow", getattr(decision, "rule", "no-gate"),
+                                   getattr(decision, "reason", ""))
                 if refused:
                     raise PermissionError(f"refused by rule {decision.rule}: {decision.reason}")
                 started = True
                 output, failed = tool.run(**args), False
             except Exception as error:  # the model is told what went wrong and can try again
                 output, failed = f"ERROR: {type(error).__name__}: {error}", True
-            content = truncate(str(output))
+            content = truncate(str(output)).encode("utf-8", "replace").decode()   # providers reject half a character
             if self.log is not None and started:
                 # outcome: the tool ran or raised. exit: what the command itself returned.
                 extra = {"exit": exit_status(content)} if call["name"] == "bash" and not failed else {}
@@ -196,7 +208,9 @@ class Agent:
             if failed:
                 block["is_error"] = True
             blocks.append(block)
-            if self.context is not None and tool is not None and tool.path_arg and isinstance(args, dict) \
-                    and args.get(tool.path_arg):
-                surfaced += self.context.touched(args[tool.path_arg])
+            if self.context is not None and started and tool.path_arg and args.get(tool.path_arg):
+                try:
+                    surfaced += self.context.touched(args[tool.path_arg])
+                except (OSError, ValueError):
+                    pass   # it cannot be opened; the tool has said so
         return blocks + [text(part) for part in surfaced]

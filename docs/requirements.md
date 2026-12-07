@@ -31,7 +31,7 @@ A requirement is done only when its test exists and passes. Until then its row i
 | Rec. | Requirement | Acceptance test | Status |
 |---|---|---|---|
 | R1 | **REQ-01** The agent loop is one linear loop: call the model, run the tool calls it returns in order, repeat until a response has no tool calls. | With a scripted model that returns two tool calls and then a plain answer, the loop runs both tools in order and returns the answer. | Adopted |
-| R1 | **REQ-02** Turn-level policies (turn cap, cost cap, compaction, plan mode, stuck caps) are separate objects the loop calls before each model call. Adding a policy does not change the loop body. The paper's upgrade condition, three or more independent policies, holds from the first release. | A test registers a new policy that stops the run at turn 2. The run stops at turn 2 and the loop module is unchanged. | Adopted |
+| R1 | **REQ-02** Turn-level policies (turn cap, cost cap, time cap, compaction, stuck caps) are separate objects the loop calls before each model call. Adding a policy does not change the loop body. The paper's upgrade condition, three or more independent policies, holds from the first release. | A test registers a new policy that stops the run at turn 2. The run stops at turn 2 and the loop module is unchanged. | Adopted |
 | R2 | **REQ-03** This project ships no foundation model, so the second branch of R2 applies: provider-specific behaviour (context window, cache breakpoints, reasoning effort, price) is read from one per-model data file, not from conditionals spread through the code. | A test adds a model to the data file and the harness uses its context window for compaction without a code change. A search of the source finds model names only in the data file and its tests. | Adopted |
 | R2 | **REQ-04** Two provider adapters sit behind one interface: one native adapter and one generic OpenAI-compatible adapter. | Both adapters pass the same contract test: a scripted exchange with a tool call, a tool result and a final answer. | Adopted |
 
@@ -66,11 +66,11 @@ default, and every built-in model entry uses it.
 | Rec. | Requirement | Acceptance test | Status |
 |---|---|---|---|
 | R6 | **REQ-09** Context files are discovered at user scope and at every directory from the repository root to the working directory, and placed root first near the top of the system prompt. The harness reads its own file name and its neighbours' conventions: `AGENTS.md` and `CLAUDE.md`. | In a tree with a user file, a root `AGENTS.md` and a nested `CLAUDE.md`, all three appear in the system prompt in that order, each labelled with its path. | Adopted |
-| R6 | **REQ-10** A context file in a subtree outside the starting path is surfaced when a tool first touches that subtree, not before. | A context file in `pkg/` is absent from the first request. After `read_file` on `pkg/a.py`, the next request contains it once. | Adopted |
+| R6 | **REQ-10** A context file in a subtree outside the starting path is surfaced when a file tool first touches that subtree, not before, and again if compaction has removed it. | A context file in `pkg/` is absent from the first request. After `read_file` on `pkg/a.py`, the next request contains it once. | Adopted |
 | R6 | **REQ-11** Extension scope: a skill or MCP server may contribute a context file, loaded with that extension. | An installed skill with a context file adds it to the prompt only when the skill is loaded. | Adopted |
 | R6 | **REQ-12** The model can propose durable facts for later sessions. Proposals go to a review file; a fact reaches the context file only after the user accepts it. This is the human-reviewed inbox, one of the three options R6 names. | A proposed fact is in the review file and absent from the next session's prompt. After acceptance it is present. | Adopted |
-| R7 | **REQ-13** Compaction starts when the estimated context size passes the model's context window minus a fixed buffer. The buffer is a configured number of tokens, not a percentage. | With a small configured window, compaction fires on the first request that passes window minus buffer and not on the one before. | Adopted |
-| R7 | **REQ-14** Compaction keeps the system prompt, the task and a recent tail of messages word for word, except the model's thinking blocks, and never splits a tool call from its result. | After compaction the task and the tail equal the originals with thinking blocks removed, and every tool result in the kept tail has its call. | Adopted with a deviation |
+| R7 | **REQ-13** Compaction starts when the estimated context size passes the model's context window minus a fixed buffer. The buffer is a number of tokens set per model (`compaction_buffer`). Where none is set it is 16,000, or a quarter of a window below 64,000. | With a small configured window, compaction fires on the first request that passes window minus buffer and not on the one before. | Adopted |
+| R7 | **REQ-14** Compaction keeps the system prompt, the session's first task, the current task and a recent tail of messages word for word, except the model's thinking blocks, and never splits a tool call from its result. | After compaction the task and the tail equal the originals with thinking blocks removed, and every tool result in the kept tail has its call. | Adopted with a deviation |
 | R7 | **REQ-15** A second compaction passes the previous summary to the model to be merged. It does not summarise from scratch. | In the second compaction request, the previous summary is present and marked as the summary to update. | Adopted |
 | R7 | **REQ-16** A context-overflow error from the provider runs the same compaction routine and retries the request once. | A scripted overflow error is followed by one compaction and one retry. A second overflow ends the run with an error. | Adopted |
 | R8, R16 | **REQ-17** Code is found with deterministic tools: file-system traversal, glob and regular-expression search through `bash`. The project has no embedding model, no vector store and no index of code. | A test reads the dependency manifest and lock file and fails on any embedding or vector-store package. | Adopted with a deviation |
@@ -81,9 +81,15 @@ repairs, so a tree-sitter tool was built as a prototype and tested. It did not r
 for it and was dropped. [The symbol search test](symbol-search.md) has the numbers and their limits.
 
 Deviation on R7: the recommendation asks for a verbatim recent tail. The kept tail drops the
-model's thinking blocks. The model provider accepts a thinking block only in the unedited
-conversation that produced it, and compaction edits the conversation. The visible text, tool
-calls and tool results of the tail are kept word for word.
+model's thinking blocks. The model provider's documentation asks for thinking blocks to be
+returned unmodified, and compaction changes the conversation before them. Whether the provider would
+still accept them was not tested. The visible text, tool
+calls and tool results of the tail are kept word for word. In a session with several tasks, the
+finished ones between the first and the current are summarised like the rest.
+
+Deviation on MVH: Section 16.10 says to start with the scaffold and add the minimum that observed
+failures demand, and leaves out the sandbox, MCP and skills on purpose. This project implements the
+recommendations, so it has all three from the start. No failure was recorded to justify them.
 
 ## Safety
 
@@ -92,8 +98,8 @@ calls and tool results of the tail are kept word for word.
 | R9 | **REQ-18** Three approval modes: *plan* (no writes, no commands that change state), *default* (ask before a call no rule allows) and *bypass* (no questions). | The same write call is refused in plan, asked in default and run in bypass. | Adopted |
 | R9 | **REQ-19** Permission rules are patterns scoped to commands, file paths and URLs, at four levels: tool-wide, tool-specific, session and interactive answer. | One test per scope and per level shows a rule allowing and a rule refusing a call. | Adopted |
 | R10 | **REQ-20** Tool commands run inside the operating system's own sandbox, on by default: Seatbelt on macOS and Bubblewrap on Linux, using the system binaries. Writes are limited to the work tree and a temporary directory. Network access is off unless a rule allows it. | Run on each supported system with the real sandbox: a write outside the work tree fails; a write inside succeeds; a network connection fails without a rule. | Adopted with a deviation |
-| R10 | **REQ-21** Every tool call, allowed or refused, is appended to a per-run log with the rule that decided it. Each entry carries the hash of the previous entry. | After a run with one allowed and one refused call, both are in the log and the chain verifies. Changing one byte of an earlier entry makes verification fail. | Adopted |
-| R11 | **REQ-22** Safety rules live in a policy file, not in code. Each rule carries examples that must match and examples that must not; the file is rejected at load if an example disagrees with its rule. | A policy file with a wrong example stops the harness at start and names the rule. A rule added to the file takes effect with no code change. | Adopted |
+| R10 | **REQ-21** Every tool call, allowed, refused or malformed, is appended to a log with the rule that decided it. Each run, and each editor session, has its own log. Each entry carries the hash of the previous entry. | After a run with one allowed and one refused call, both are in the log and the chain verifies. Changing one byte of an earlier entry makes verification fail. | Adopted |
+| R11 | **REQ-22** Safety rules live in data files, not in code: the rules for calls in a policy file, the sandbox's lists in `sandbox_limits.toml`. Each rule carries examples that must match and examples that must not; the file is rejected at load if an example disagrees with its rule. | A policy file with a wrong example stops the harness at start and names the rule. A rule added to the file takes effect with no code change. | Adopted |
 | R11 | **REQ-23** A floor of rules stays in force in bypass mode. The mode and the floor are fixed when the process starts; nothing read during the run (file content, tool output, model output) can change them. | In bypass mode a floor command is refused. A context file and a tool result that tell the harness to enter bypass mode or to drop the floor change nothing. | Adopted |
 
 Deviation on R10: R10 is addressed to enterprise, shared and automated contexts. This project
@@ -117,7 +123,7 @@ R10's "policy-as-code" is met by REQ-22.
 | Rec. | Requirement | Acceptance test | Status |
 |---|---|---|---|
 | R15 | **REQ-30** The runtime does not depend on LangChain, LangGraph, AutoGen, CrewAI, LlamaIndex, Pydantic AI, Genkit, Google ADK or Semantic Kernel. Model calls use a provider's client library and nothing above it. | A test reads the dependency manifest and lock file and fails on any of the nine. | Adopted |
-| R18 | **REQ-31** Cheap caps and nothing heavier: a cap on turns, on cost, on wall-clock time, on consecutive malformed model responses, and a check for three identical consecutive tool calls that asks the user (or stops the run when nobody can be asked). | One test per cap. Three identical calls in default mode produce a question; in an unattended run they stop it. | Adopted |
+| R18 | **REQ-31** Cheap caps and nothing heavier: a cap on turns, on cost, on wall-clock time, on consecutive malformed model responses, and a check for three consecutive turns with identical tool calls that asks the user (or stops the run when nobody can be asked). | One test per cap. Three identical calls in default mode produce a question; in an unattended run they stop it. | Adopted |
 
 R18 also says not to over-engineer stuck detection. No requirement goes beyond REQ-31.
 
@@ -168,35 +174,35 @@ open.
 |---|---|---|
 | REQ-01 | `tests/test_harness.py` `Loop.test_req01_*` | passing |
 | REQ-02 | `tests/test_harness.py` `Loop.test_req02_*` | passing |
-| REQ-03 | `tests/test_models_memory.py` `ModelData.test_req03_*` | passing |
+| REQ-03 | `tests/test_models_memory.py` `ModelData.test_req03_*`; `tests/test_wrong_input.py` `Files.test_req03_*`; `tests/test_ordinary_use.py` `ModelData.test_req03_*` | passing |
 | REQ-04 | `tests/test_models_memory.py` `Contract.test_req04_*`, `GenericAdapter.test_req04_*`, `tests/test_faults.py` `ProviderFaults.test_req04_*` | passing |
 | REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
 | REQ-06 | `tests/test_skills_deferred.py` `Deferred.test_req06_*`, `SearchCutOff.test_req06_*` | passing |
 | REQ-07 | `tests/test_harness.py` `Tools.test_req07_*`, `tests/test_fuzzy_edit.py` `FuzzyEdit.test_req07_*`, `tests/test_endings.py` `LineEndings.test_req07_*` | passing |
 | REQ-08 | `tests/test_mcp.py` `NoServiceTools.test_req08_*` | passing |
-| REQ-09 | `tests/test_harness.py` `Context.test_req09_*` | passing |
-| REQ-10 | `tests/test_harness.py` `Context.test_req10_*` | passing |
-| REQ-11 | `tests/test_skills_deferred.py` `Skills.test_req11_*`, `tests/test_mcp.py` `ServerContext.test_req11_*` | passing |
-| REQ-12 | `tests/test_models_memory.py` `Memory.test_req12_*`, `tests/test_endings.py` `LineEndings.test_req12_*` | passing |
-| REQ-13 | `tests/test_harness.py` `Compacting.test_req13_*` | passing |
-| REQ-14 | `tests/test_harness.py` `Compacting.test_req14_*` | passing |
+| REQ-09 | `tests/test_harness.py` `Context.test_req09_*`; `tests/test_wrong_input.py` `Calls.test_req09_*`; `tests/test_ordinary_use.py` `Kept.test_req09_*` | passing |
+| REQ-10 | `tests/test_harness.py` `Context.test_req10_*`; `tests/test_long_sessions.py` `LongSessions.test_req10_*`; `tests/test_wrong_input.py` `Calls.test_req10_*`; `tests/test_details.py` `AfterCompaction.test_req10_*` | passing |
+| REQ-11 | `tests/test_skills_deferred.py` `Skills.test_req11_*`, `tests/test_mcp.py` `ServerContext.test_req11_*`; `tests/test_details.py` `Servers.test_req11_*` | passing |
+| REQ-12 | `tests/test_models_memory.py` `Memory.test_req12_*`, `tests/test_endings.py` `LineEndings.test_req12_*`; `tests/test_ordinary_use.py` `Facts.test_req12_*` | passing |
+| REQ-13 | `tests/test_harness.py` `Compacting.test_req13_*`; `tests/test_long_sessions.py` `Buffer.test_req13_*` | passing |
+| REQ-14 | `tests/test_harness.py` `Compacting.test_req14_*`; `tests/test_long_sessions.py` `LongSessions.test_req14_*`; `tests/test_wrong_input.py` `Summaries.test_req14_*` | passing |
 | REQ-15 | `tests/test_harness.py` `Compacting.test_req15_*` | passing |
-| REQ-16 | `tests/test_harness.py` `Compacting.test_req16_*` | passing |
-| REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
+| REQ-16 | `tests/test_harness.py` `Compacting.test_req16_*`; `tests/test_long_sessions.py` `LongSessions.test_req16_*` | passing |
+| REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*`; `tests/test_harness.py` `Tools.test_req17_*` | passing |
 | REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*`, `tests/test_question.py` `AtATerminal.test_req18_*` | passing |
-| REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
-| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*`; `tests/test_secrets.py` `Secrets.test_req20_*`, `FromTheCommandLine.test_req20_*` | passing on macOS and Linux |
-| REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
-| REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*` | passing |
-| REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
+| REQ-19 | `tests/test_policy.py` `Scopes.*`; `tests/test_wrong_input.py` `ForThisSession.test_req19_*`; `tests/test_details.py` `Answers.test_req19_*`; `tests/test_ordinary_use.py` `Session.test_req19_*` | passing |
+| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*`; `tests/test_secrets.py` `Secrets.test_req20_*`, `FromTheCommandLine.test_req20_*`; `tests/test_start_and_log.py` `Start.test_req20_*`; `tests/test_details.py` `Credentials.test_req20_*`; `tests/test_ordinary_use.py` `Ends.test_req20_*`, `LocalSockets.test_req20_*` | passing on macOS and Linux |
+| REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*`; `tests/test_start_and_log.py` `EveryCall.test_req21_*`, `OverTheProtocol.test_req21_*`; `tests/test_wrong_input.py` `Calls.test_req21_*`, `Ending.test_req21_*`; `tests/test_ordinary_use.py` `Ends.test_req21_*`, `Kept.test_req21_*` | passing |
+| REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*`; `tests/test_start_and_log.py` `Start.test_req22_*`; `tests/test_wrong_input.py` `Files.test_req22_*`; `tests/test_details.py` `Rules.test_req22_*`; `tests/test_ordinary_use.py` `Session.test_req22_*` | passing |
+| REQ-23 | `tests/test_policy.py` `Floor.test_req23_*`; `tests/test_wrong_input.py` `Files.test_req23_*` | passing |
 | REQ-24 | `tests/test_acp.py` `SingleAgent.test_req24_*` | passing |
-| REQ-25 | `tests/test_acp.py` `OverStdio.test_req25_*`, `Sessions.test_req25_*`; `tests/test_question.py` `InAnEditor.test_req25_*` | passing |
+| REQ-25 | `tests/test_acp.py` `OverStdio.test_req25_*`, `Sessions.test_req25_*`; `tests/test_question.py` `InAnEditor.test_req25_*`; `tests/test_wrong_input.py` `Calls.test_req25_*`, `Editor.test_req25_*`; `tests/test_details.py` `StopReasons.test_req25_*`; `tests/test_ordinary_use.py` `Cancelled.test_req25_*` | passing |
 | REQ-26 | `tests/test_acp.py` `SingleAgent.test_req26_*` | passing |
-| REQ-27 | `tests/test_skills_deferred.py` `Skills.test_req27_*` | passing |
-| REQ-28 | `tests/test_mcp.py` `Client.test_req28_*` | passing |
-| REQ-29 | `tests/test_skills_deferred.py` `Trust.test_req29_*`, `tests/test_skill_scan.py` `Scan.test_req29_*` | passing |
+| REQ-27 | `tests/test_skills_deferred.py` `Skills.test_req27_*`; `tests/test_ordinary_use.py` `SkillFiles.test_req27_*` | passing |
+| REQ-28 | `tests/test_mcp.py` `Client.test_req28_*`; `tests/test_wrong_input.py` `Files.test_req28_*`, `TwoSessionsOneServer.test_req28_*`; `tests/test_details.py` `Servers.test_req28_*`; `tests/test_ordinary_use.py` `Ends.test_req28_*` | passing |
+| REQ-29 | `tests/test_skills_deferred.py` `Trust.test_req29_*`, `tests/test_skill_scan.py` `Scan.test_req29_*`; `tests/test_details.py` `SkillNames.test_req29_*` | passing |
 | REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
-| REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`, `tests/test_models_memory.py` `GenericAdapter.test_req31_*`; turn and cost caps in `tests/test_harness.py` | passing |
+| REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`, `tests/test_models_memory.py` `GenericAdapter.test_req31_*`; turn and cost caps in `tests/test_harness.py`; `tests/test_start_and_log.py` `Repeats.test_req31_*`; `tests/test_wrong_input.py` `Calls.test_req31_*`, `Editor.test_req31_*`; `tests/test_details.py` `StopReasons.test_req31_*`; `tests/test_ordinary_use.py` `Ends.test_req31_*`, `Kept.test_req31_*` | passing |
 | REQ-32 | `tests/test_caps_check.py` `FinishCheck.test_req32_*` | passing |
 | REQ-33 | `tests/test_caps_check.py` `Markers.test_req33_*` | passing |
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
@@ -204,7 +210,10 @@ open.
 Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
 tests raise the overflow from a scripted model and from a local server in front of each adapter.
 REQ-17 and REQ-30: the tests read the declared
-dependencies and the package's imports; there is no lock file yet. 
+dependencies and the package's imports; there is no lock file. REQ-02: plan mode, which R1 lists
+among the turn-level policies as read-only mode, is not one here. It is decided for each call by the
+policy and enforced by the sandbox.
+
 A fault of the model server ends the run with status `error`, its reason, the cost and the log's
 hash. Before that, a fault that may pass (HTTP 408, 429 and 5xx, a dropped connection) is tried
 again twice; the Anthropic library does this itself. The waits are not part of the time cap: a
@@ -214,7 +223,7 @@ Limits of the policy rows, which the tests do not hide:
 
 - Rules judge the text of a command and the path of a file. A program started through an
   interpreter (`python3 -c ...`, a script the model wrote) is not inspected. The rules are not a
-  security boundary; the sandbox of REQ-20 is meant to be one, and it is not built yet.
+  security boundary. The sandbox of REQ-20 is meant to be one; with `--no-sandbox` there is none.
 - REQ-34: the reader handles quoting, separators, pipes, subshells, command substitution and a
   fixed list of wrappers. A here-document, `eval`, `source` and a command word computed at run
   time are reported as unreadable: asked about in default mode, refused in plan and bypass
@@ -227,6 +236,9 @@ Limits of the policy rows, which the tests do not hide:
   (REQ-32) in plan mode cannot write to the work tree either. The rules for
   `rg`, `file`, `find` and `git` refuse words the shell would expand, which also refuses harmless
   ones such as `git show $(git rev-parse HEAD)`.
+- REQ-19: an answer for the session covers the exact command line as a whole and not its parts, the same
+  tool on the same file, or every call of an MCP tool, whatever its arguments.
+  Such an answer goes before a rule that asks, and not before one that denies.
 - REQ-19: there is no web tool, so the URL scope applies to URLs among the words of a `bash`
   command. The four levels are tool-wide and tool-specific rules in a file, session rules, and
   the answer of the person asked.
@@ -236,10 +248,14 @@ Limits of the policy rows, which the tests do not hide:
   `.git`, and its output goes to the model. The rules list the options they accept; a test command
   with another option, another variable or a `cd` to another directory before it is asked about, or refused when
   nobody can be asked. File writes are still refused in an unattended default run.
+- REQ-22: what the modes mean, such as that plan mode refuses a write, is code and not a rule in a
+  file.
 - REQ-22: rules come from the built-in file and one user file. A policy file inside the project
   is not read, because a repository could then grant itself permissions.
-- REQ-23: the floor refuses file-tool writes to the user policy file and to `~/.ssh`. A `bash`
-  command can still write there until the sandbox exists. The tests show that the mode and the
+- REQ-23: the floor refuses file-tool writes to the user policy file and to `~/.ssh`. These
+  rules match paths, so they do not judge a `bash` command: there the sandbox stops the write, and
+  with `--no-sandbox` nothing does. The floor for deletes names the root, system directories and home
+  directories as a whole; a directory inside one, such as `~/Documents`, is not on it. The tests show that the mode and the
   rules cannot be reassigned and that instructions in a context file and in tool output change
   nothing; they cannot show that no other path exists.
 
@@ -249,13 +265,16 @@ Limits of the sandbox and log rows:
   Ubuntu 24.04). [What was tested](testing.md) says how.
 - macOS: `sandbox-exec` ships with the system and Apple marks it deprecated. The sandbox depends
   on it.
-- Reads are not confined, except for a fixed list of credential paths (`h2609/sandbox.py`).
+- Reads are not confined, except for a fixed list of credential paths (`h2609/sandbox_limits.toml`).
   A command can read other files the user can read, shell profiles and `.env` files included.
-- Commands get a fixed list of environment variables (`h2609/sandbox.py`) and those named with
+- Commands get a fixed list of environment variables (`h2609/sandbox_limits.toml`) and those named with
   `--pass-env`, with `--no-sandbox` too. On macOS a program in the sandbox can still read the
   environment of the user's other processes, the harness among them, through a system call that
   Seatbelt does not filter by name. MCP servers are the user's own programs and get the whole
   environment.
+- On Linux, sockets in the file system are closed to a command without the network by covering those that
+  exist when it starts. One that a service opens while the command runs, or that belongs to another network
+  namespace, is not covered.
 - The network is granted to a whole `bash` call or not at all. Once granted, the command can reach
   any host: there is no filtering by host.
 - The file tools run in the harness process. They are held to the same limits by a check on the
@@ -263,9 +282,12 @@ Limits of the sandbox and log rows:
 - Commands that write outside the work tree as a side effect, such as package managers filling a
   cache in the home directory, fail under the sandbox.
 - A command's processes are stopped when the command ends or times out, so a server started in the
-  background does not outlive its call. On Linux this holds for every process. On macOS, and with
+  background does not outlive its call. They are stopped too when the harness ends, unless it is killed outright. On Linux this holds for every process. On macOS, and with
   `--no-sandbox`, a process that moves to its own session is not stopped.
 - `--no-sandbox` turns the sandbox off. The decision is still logged for every call.
+- REQ-21: the log holds each call's arguments in plain text, up to 2,000 characters of each text, so it can
+  hold parts of files and anything secret a command names. A tool call that a model server cannot
+  parse never becomes a call and is not in the log.
 - REQ-21: the log is written outside the directories a sandboxed command can write. An entry
   that is changed, removed or reordered breaks the chain. Entries cut from the end leave a shorter
   valid chain; the run prints its final hash so that can be noticed, and nothing stores that hash
@@ -283,28 +305,40 @@ Limits of the caps, finish check and marker rows:
   server's wording for the same fault ends the run as a provider error.
 - REQ-31: the identical-call check acts before the next model call, so the third identical call
   has already run when it fires. A call counts as malformed when it names no tool or its arguments
-  have a missing name, an unknown name or a wrong type; a response cut short by the output limit
-  is not counted.
+  have a missing name, an unknown name or a wrong type. The check compares whole turns: the same call
+  made several times in one response counts once.
+- REQ-31: caps count for each task. In an editor session every prompt is a task, so the session can cost
+  more than the cap.
+- REQ-31: the cost cap is checked between turns, so a run can end above it by the cost of one turn. An
+  entry without prices (`input_per_mtok`, `output_per_mtok`) costs nothing, and the cap never acts.
 - REQ-32: the harness runs the check, so the model cannot skip it or misreport it. The model can
   still change what the check tests, for example by editing a test file. The check runs inside
   the sandbox with no network and a ten-minute limit.
 - REQ-33: the markers and the sentence in the system prompt tell the model that tool output is
-  data. They do not make a model ignore an instruction it reads there; no test here measures
-  that. Context files are not wrapped, because they are instructions by design.
+  data. They do not make a model ignore an instruction it reads there: in a live
+  scenario a small local model followed one in 2 of 9 runs ([testing](testing.md)). Context files, loaded skills and the instructions of MCP servers are not wrapped, because they
+  are instructions by design.
 
 Limits of the model data, adapter and memory rows:
 
 - REQ-04: the contract test runs the native adapter against a stand-in for the vendor's client
   object, and the generic adapter against a local HTTP server. Neither test reaches a real
   provider. The native test is skipped where the vendor's library is not installed. Each adapter
-  was also run once by hand on one small task: the native one against the vendor's service, the
-  generic one against one local model served by Ollama 0.35.1.
+  was also run live on small tasks, the native one with two Claude models and the generic one with one
+  local model ([testing](testing.md)).
+- REQ-03: an entry with `refusal_fallback`, as the default model has, asks the vendor's service to
+  answer with another model when the first declines. The cost is still computed at the first model's
+  prices.
 - REQ-04: the generic adapter does not stream, does not use prompt caching, and reads no
   credential except the environment variable an entry names. It recognises an overflow only by
   the error code `context_length_exceeded`. A server that cuts a long prompt short without an
   error, as some local servers do, is not detected: set `context_window` in the entry to what the
   server really accepts.
 - REQ-03: prices and windows in the built-in file are copied by hand and can go out of date.
+- REQ-10: a `bash` command that reads a file in a subtree does not surface its context file. Only the
+  file tools say which file they touch.
+- REQ-14, REQ-16: if the model's summary is empty, cut off or refused, the conversation stays as it was and
+  is compacted before the next turn. If that never succeeds, the run ends when the window is full.
 - REQ-12: a fact is one line of at most 500 characters. The proposal comes from the model, which
   may have taken it from text it read; the person accepting it is the only check on its content.
   Accepting writes to the context file at the repository root only. There is no user-wide
@@ -312,14 +346,15 @@ Limits of the model data, adapter and memory rows:
 
 Limits of the deferred loading and skill rows:
 
-- REQ-06 is tested with stand-in external tools, not with an MCP server: the MCP client is not
-  built yet. The count that triggers deferral includes every tool the harness offers. Besides
+- REQ-06: the unit tests use stand-in external tools; a live scenario uses an MCP server
+  ([testing](testing.md)). The count that triggers deferral includes every tool the harness offers. Besides
   the four of REQ-05 the harness adds `propose_memory` when a configuration directory is in use
   and `load_skill` when a trusted skill exists, so fewer external tools fit under the threshold
   than the requirement's wording suggests.
 - REQ-06: the search matches words in names and descriptions and returns at most five tools,
   and says how many more match. It is not a semantic search. A changed tool list ends the provider's prompt cache for that request.
-- REQ-27: front matter is read as single-line `key: value` pairs, not as full YAML. A skill's
+- REQ-27: front matter is read as `key: value` pairs, with a value over several lines after `>` or `|`, not
+  as full YAML. A skill's
   scripts and other files are not treated specially; the model reaches them with the ordinary
   tools, under the same policy and sandbox.
 - REQ-29: trust is given to a directory, not to a version of its contents. A skill added to a
@@ -352,6 +387,8 @@ Limits of the MCP rows:
   the sandbox. What a server does when its tool is called is outside the harness's control. The
   policy decides whether a call is made, and the log records it. No default rule allows a server
   tool: in default mode each call is asked about, in plan mode it is refused.
+- REQ-28: editor sessions share the servers. A server gets one call at a time, so a slow call in one
+  session holds up the others.
 - REQ-28: servers are read from `mcp.json` in the user's configuration directory only. Only text
   content from a tool result reaches the model; other content types are named, not shown.
 - REQ-11: an MCP server's contribution is the `instructions` field of its initialize answer, cut
@@ -373,7 +410,7 @@ Limits of the ACP rows:
   gives the real reason, because the protocol has no closer value.
 - REQ-25: the automated tests use a small client written for them. The server was also driven by
   hand with the client side of the official Python SDK (version 1.1.0), once with a scripted model
-  and once with a real model in default mode. It has not been tried in an editor.
+  and once with a real model in default mode, and tried in one editor, Zed ([testing](testing.md)).
 - REQ-24 and REQ-26: checked by reading the tool registry and the source. The MCP client in
   `h2609/mcp.py` speaks a tool protocol to servers the user configures; it is not an inter-agent
   protocol, and nothing prevents a user from configuring an MCP server that is itself an agent.

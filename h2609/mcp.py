@@ -36,6 +36,7 @@ class McpError(Exception):
 class Server:
     def __init__(self, name: str, command: list[str], env: dict | None = None, timeout: float = TIMEOUT):
         self.name, self.timeout, self._next, self.instructions = name, timeout, 0, ""
+        self._one_at_a_time = threading.Lock()   # editor sessions share a server
         try:
             self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                             stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
@@ -51,7 +52,7 @@ class Server:
                 raise McpError(f"{name}: unsupported protocol version {answer.get('protocolVersion')!r}")
             self.instructions = str(answer.get("instructions") or "")[:INSTRUCTIONS_LIMIT]
             self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        except McpError:
+        except BaseException:   # the harness may be ending
             self.close()
             raise
 
@@ -68,6 +69,10 @@ class Server:
             raise McpError(f"{self.name}: the server is not running") from error
 
     def request(self, method: str, params: dict) -> dict:
+        with self._one_at_a_time:
+            return self._exchange(method, params)
+
+    def _exchange(self, method: str, params: dict) -> dict:
         self._next += 1
         wanted = self._next
         self._send({"jsonrpc": "2.0", "id": wanted, "method": method, "params": params})
@@ -136,22 +141,50 @@ def tools_of(server: Server) -> dict[str, Tool]:
     return out
 
 
+def wrong_entry(entry) -> str:
+    """What is wrong with a server's entry in the configuration file, or an empty string."""
+    if not isinstance(entry, dict):
+        return "its entry is not an object"
+    command, env, timeout = entry.get("command"), entry.get("env") or {}, entry.get("timeout", TIMEOUT)
+    if not isinstance(command, list) or not command or not all(isinstance(word, str) for word in command):
+        return "command must be a list of words"
+    if not isinstance(env, dict) or not all(isinstance(value, str) for value in env.values()):
+        return "env must be an object whose values are text"
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        return "timeout must be a number of seconds"
+    return ""
+
+
 def connect(config: pathlib.Path, warn=lambda message: None) -> tuple[list[Server], dict[str, Tool]]:
     """Start every server in the configuration file. A server that fails is reported and left out."""
     if config is None or not pathlib.Path(config).is_file():
         return [], {}
     try:
-        entries = json.loads(pathlib.Path(config).read_text(encoding="utf-8")).get("servers", {})
-    except (ValueError, AttributeError) as error:
+        data = json.loads(pathlib.Path(config).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
         raise McpError(f"{config}: not a server list: {error}") from error
+    entries = data.get("servers", {}) if isinstance(data, dict) else None
+    if not isinstance(entries, dict):
+        raise McpError(f"{config}: servers must be an object with one entry for each server")
     servers, tools = [], {}
     for name, entry in entries.items():
+        fault = wrong_entry(entry)
+        if fault:
+            warn(f"MCP server {name} was left out: {fault}")
+            continue
+        server = None
         try:
-            server = Server(name, list(entry["command"]), entry.get("env"), entry.get("timeout", TIMEOUT))
+            server = Server(name, entry["command"], entry.get("env"), entry.get("timeout", TIMEOUT))
             tools.update(tools_of(server))
             servers.append(server)
-        except (McpError, KeyError, TypeError) as error:
-            warn(f"MCP server {name} was left out: {error}")
+        except Exception as error:   # whatever one server sends, the others are still used
+            warn(f"MCP server {name} was left out: {type(error).__name__}: {error}")
+            if server is not None:
+                server.close()
+        except BaseException:
+            for one in {*servers, *([server] if server else [])}:
+                one.close()
+            raise
     return servers, tools
 
 

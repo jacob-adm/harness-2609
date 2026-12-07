@@ -136,7 +136,7 @@ class Skills(Workdir):
         self.assertIn("RELEASE-BODY", second)
         self.assertNotIn("TRIAGE-BODY", second)
         loaded = model.requests[1]["messages"][-1]["content"][0]["content"]
-        self.assertTrue(loaded.startswith('<skill name="release">'))   # the user's own text, not marked as outside data
+        self.assertTrue(loaded.startswith('<skill name="release" directory="'))   # the user's own text, not marked as outside data
         self.assertNotIn("untrusted-content", loaded)
 
     def test_req27_without_skills_there_is_no_section_and_no_tool(self):

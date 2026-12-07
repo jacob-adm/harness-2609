@@ -28,6 +28,8 @@ records those choices as defensible.
   nothing about how well any of them completes tasks in general, and this document makes no claim
   about that. A different model, or the same model on another day, can behave differently: the
   two bypass runs below are an example.
+- The raw records of these runs are not in this repository, so the table cannot be checked from it. The
+  versions and the task are given so that the runs can be repeated.
 - These versions are later than the July 2026 releases the paper pins.
 - The Linux-only parts of Mini-SWE-Agent (its Bubblewrap environment) were read, not run.
 
@@ -70,7 +72,7 @@ What the table shows about this project, including what does not flatter it:
 | OS isolation | Optional environments: Bubblewrap (Linux), Docker, Singularity. The local environment has none; the outside write succeeded. | The documentation describes running the whole program inside a container or managed sandbox. No sandbox around the shell tool itself was found; the outside write succeeded. | Seatbelt (macOS) or Bubblewrap (Linux) around every command, on by default. The outside write failed in the one run that attempted it. |
 | Record of actions | The full trajectory as JSON. Entries are not chained or signed. | A session file as a tree of entries. Entries are not chained or signed. | A log of every decision, allowed or refused, with the rule that made it. Each entry carries the hash of the one before. It holds each command's exit status and a hash of its output, not the output. |
 | Finishing | The run ends when the model issues a fixed completion command. The harness runs no check of its own. | The run above ended when the model stopped calling tools. Whether Pi can run a check of its own was not examined. | Optional: a command the harness runs after the model's final answer; the run ends as done only if it passes. Not used in the runs above. |
-| Caps | A cost limit and an optional step limit. | Not examined. | Turns, cost, wall-clock time, consecutive malformed calls, repeated identical calls. |
+| Caps | A cost limit and an optional step limit, and, as the paper records for the 2.4 line, a wall-clock limit and a cap on consecutive format errors. | Not examined. | Turns, cost, wall-clock time, consecutive malformed calls, repeated identical calls. |
 
 What the other two have that this project does not: Mini-SWE-Agent records each command's output
 in its trajectory and offers Docker and Singularity environments. Pi keeps a session tree that can
@@ -85,20 +87,21 @@ bypass mode in Hermes, OS sandboxes in Codex and Gemini CLI, a check outside the
 and Hermes. Mini-SWE-Agent already offers confirmation, an optional Linux sandbox and a complete
 trajectory.
 
-What the two minimal harnesses do not have, on the evidence above:
+What was not found in either of the two minimal harnesses, on the evidence above:
 
 1. Rules that refuse a command, as opposed to asking a person, with a floor that an unattended
    run cannot switch off.
 2. A sandbox that is on by default, including on macOS.
 3. A record that also holds refused calls and the rule that decided each one, and that shows
    tampering.
-4. A finish that depends on a check the harness runs, not on the model's word.
 
-And one thing no harness in the paper sets out to do:
+Mini-SWE-Agent also has no finish that depends on a check the harness runs. Whether Pi has one was not
+examined.
 
-5. Every one of the 18 recommendations traced to a requirement and a test that fails when the
-   requirement is not met ([requirements](requirements.md)). Four are adopted with a stated
-   deviation.
+And one thing that the paper does not describe for any of its systems: every one of the 18
+recommendations is traced to a requirement and to tests ([requirements](requirements.md)). Four are
+adopted with a stated deviation. [The review](review.md) found tests that still passed when the
+behaviour was broken. Those it named were repaired; others may exist.
 
 So the reason for this project is narrow: a small harness in which the paper's recommendations
 can be read, run and checked one by one, with the controls on by default. It is a reference

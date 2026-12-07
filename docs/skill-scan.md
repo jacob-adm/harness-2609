@@ -60,5 +60,6 @@ One marketplace with one publisher's review behind it, and small sets: two of 34
 come from a true rate well above 10%. The false alarms were judged by the same author who wrote
 the rules.
 
-The script is [evidence/skill_scan.py](evidence/skill_scan.py) and its output for both halves is
-[evidence/skill_scan.json](evidence/skill_scan.json).
+The script is [evidence/skill_scan.py](evidence/skill_scan.py) and its output for both halves with the
+final rules is [evidence/skill_scan.json](evidence/skill_scan.json). The output for the first version
+of the rules and for the second set was not kept.

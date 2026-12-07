@@ -26,7 +26,17 @@ class Inbox:
     def entries(self) -> list[dict]:
         if not self.path.is_file():
             return []
-        return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        entries = []
+        for number, line in enumerate(self.path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if line.strip():
+                try:
+                    entry = json.loads(line)
+                    if not (isinstance(entry["id"], int) and isinstance(entry["fact"], str) and isinstance(entry["root"], str)):
+                        raise TypeError
+                except (ValueError, KeyError, TypeError):
+                    raise ValueError(f"{self.path}: line {number} is not a proposal") from None
+                entries.append(entry)
+        return entries
 
     def _write(self, entries: list[dict]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,13 +73,18 @@ class Inbox:
             raise KeyError(f"no proposal with id {entry_id}")
         root = pathlib.Path(entry["root"])
         target = next((root / name for name in NAMES if (root / name).is_file()), root / NAMES[0])
-        raw = endings.read(target) if target.is_file() else ""
-        before = endings.plain(raw)
-        if HEADING in before:
-            before = before.rstrip("\n") + "\n"
-        else:
-            before = (before.rstrip("\n") + "\n\n" if before.strip() else "") + HEADING + "\n\n"
-        endings.write(target, raw, before + f"- {entry['fact']}\n")
+        try:
+            raw = endings.read(target) if target.is_file() else ""
+        except UnicodeDecodeError as error:
+            raise ValueError(f"{target}: {error}") from error
+        lines = endings.plain(raw).rstrip("\n").split("\n") if raw.strip() else []
+        if HEADING not in lines:
+            lines += ["", HEADING, ""] if lines else [HEADING, ""]
+        start = lines.index(HEADING) + 1
+        stop = next((n for n in range(start, len(lines)) if lines[n].startswith(("# ", "## "))), len(lines))
+        section = "\n".join(lines[start:stop]).strip("\n")
+        lines[start:stop] = ["", *([section] if section else []), f"- {entry['fact']}", ""]
+        endings.write(target, raw, "\n".join(lines).rstrip("\n") + "\n")
         self._take(entry_id)
         return target
 

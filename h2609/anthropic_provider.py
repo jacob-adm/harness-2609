@@ -18,8 +18,11 @@ class AnthropicModel:
 
     def complete(self, system: str, messages: list[dict], tools: list[dict]) -> Response:
         request = dict(model=self.model_id, max_tokens=self.info["max_tokens"], system=system,
-                       messages=messages, cache_control={"type": "ephemeral"},
-                       output_config={"effort": self.info["effort"]})
+                       messages=messages)
+        if self.info.get("effort"):
+            request["output_config"] = {"effort": self.info["effort"]}
+        if self.info.get("cache_control"):
+            request["cache_control"] = self.info["cache_control"]
         if tools:
             request["tools"] = tools
         try:
@@ -41,7 +44,7 @@ class AnthropicModel:
         usage = message.usage
         written = getattr(usage, "cache_creation_input_tokens", 0) or 0
         read = getattr(usage, "cache_read_input_tokens", 0) or 0
-        price_in, price_out = self.info["input_per_mtok"], self.info["output_per_mtok"]
+        price_in, price_out = self.info.get("input_per_mtok", 0.0), self.info.get("output_per_mtok", 0.0)
         cache_write, cache_read = self.info.get("cache_write_multiplier", 1.0), self.info.get("cache_read_multiplier", 1.0)
         cost = ((usage.input_tokens + written * cache_write + read * cache_read) * price_in
                 + usage.output_tokens * price_out) / 1_000_000

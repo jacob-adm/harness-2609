@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import datetime
 import os
 import pathlib
 import shlex
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -19,10 +22,11 @@ from .models import ModelError, make_model
 from .deferred import offer
 from .policies import CostCap, MalformedCap, RepeatCap, TimeCap, TurnCap
 from .actionlog import ActionLog, verify
-from .policy import DEFAULT_POLICY, Policy, load_rules
+from .policy import DEFAULT_POLICY, Policy, PolicyError, load_rules
 from .skills import discover, prompt_section, release, skill_tool, trust
 from .skillscan import printable
-from .sandbox import Sandbox, platform_sandbox
+from .sandbox import Sandbox
+from .sandbox import problem as sandbox_problem
 from .tools import builtin_tools, truncate
 from .untrusted import NOTICE
 
@@ -39,7 +43,7 @@ def ask_at_terminal(tool: str, args: dict, tools: dict) -> str:
         return "no"
     change, shown = question.describe(tool, args, tools)
     print(f"\n{tool}: {question.difference(change) if change else shown}", file=sys.stderr)
-    reply = input("Allow? [y]es / [n]o / [a]lways this session: ").strip().lower()
+    reply = input(f"Allow? [y]es / [n]o / [a]lways this session ({question.scope(tool)}): ").strip().lower()
     return {"y": "yes", "yes": "yes", "a": "always", "always": "always"}.get(reply, "no")
 
 
@@ -52,9 +56,20 @@ def run_check(box: Sandbox, command: str, timeout: float = 600) -> tuple[bool, s
     return done.returncode == 0, truncate(f"exit={done.returncode}\nstdout:\n{done.stdout}\nstderr:\n{done.stderr}")
 
 
+def closing_line(log: ActionLog) -> str:
+    return f"[action log: {log.path}; {log.seq} entries; final hash {log.last}]"
+
+
+def interrupted(*_) -> None:
+    raise KeyboardInterrupt
+
+
 def ask_to_continue() -> bool:
     print("\nThe model has made the same tool call three times in a row.", file=sys.stderr)
-    return input("Let it continue? [y]es / [n]o: ").strip().lower() in ("y", "yes")
+    try:
+        return input("Let it continue? [y]es / [n]o: ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
 
 
 def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Path | None = None,
@@ -76,9 +91,11 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
                 servers: list | None = None, pass_env=()) -> Agent:
     """Assemble an agent. The sandbox is on unless the caller turns it off."""
     context = ContextFiles(cwd, user_dir)
-    compaction = Compaction()
+    compaction = Compaction(getattr(model, "info", {}).get("compaction_buffer"))
     policy = build_policy(cwd, mode, user_dir, ask, sandboxed=sandbox)
-    box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox, read_only=mode == "plan",
+    scratch = tempfile.mkdtemp(prefix="h2609-")
+    atexit.register(shutil.rmtree, scratch, ignore_errors=True)
+    box = Sandbox(cwd, scratch, enabled=sandbox, read_only=mode == "plan",
                   pass_env=tuple(pass_env))
     tools = builtin_tools(cwd, box, policy.network_allowed,
                           edit_match=getattr(model, "info", {}).get("edit_match", "exact"))
@@ -103,17 +120,25 @@ def review_memory(inbox: Inbox, args) -> int:
         if args.memory_accept is not None:
             print(f"added to {inbox.accept(args.memory_accept)}")
         elif args.memory_reject is not None:
-            print(f"discarded: {inbox.reject(args.memory_reject)['fact']}")
+            print(printable(f"discarded: {inbox.reject(args.memory_reject)['fact']}"))
         else:
             for entry in inbox.entries():
-                print(f"{entry['id']}\t{entry['root']}\t{entry['fact']}")
-    except KeyError as error:
-        print(f"h2609: {error.args[0]}", file=sys.stderr)
+                print(entry["id"], printable(entry["root"]), printable(entry["fact"]), sep="\t")
+    except (KeyError, OSError, ValueError) as error:
+        print(f"h2609: {error.args[0] if isinstance(error, KeyError) else error}", file=sys.stderr)
         return 1
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return start(argv)
+    except KeyboardInterrupt:   # before or after the run, which reports its own
+        print("h2609: interrupted", file=sys.stderr)
+        return 130
+
+
+def start(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="h2609", description="Run a coding task in the current directory.")
     parser.add_argument("task", nargs="?")
     parser.add_argument("--verify-log", metavar="FILE", help="check a run's action log and exit")
@@ -185,12 +210,22 @@ def main(argv: list[str] | None = None) -> int:
             more = f" and {len(skill.findings) - 1} more" if len(skill.findings) > 1 else ""
             print(printable(f"h2609: skill {skill.name} is quarantined and was not offered: {skill.findings[0]}{more}; "
                             f"read it, then --skills-release {shlex.quote(skill.name)} to offer it"), file=sys.stderr)
-    if not args.no_sandbox and platform_sandbox() is None:
-        print("h2609: no sandbox on this system (sandbox-exec on macOS, bwrap on Linux). "
-              "Install one, or pass --no-sandbox to run commands unconfined.", file=sys.stderr)
+    if not args.no_sandbox and (fault := sandbox_problem(pathlib.Path.cwd())):
+        print(f"h2609: {fault}, or pass --no-sandbox to run commands unconfined.", file=sys.stderr)
         return 2
+    try:
+        build_policy(pathlib.Path.cwd(), args.mode, user_dir)   # a wrong rule stops the start, before anything runs
+    except (PolicyError, ValueError) as error:
+        print(f"h2609: {error}", file=sys.stderr)
+        return 2
+    for name in (signal.SIGTERM, signal.SIGHUP):   # end like Ctrl-C does: servers are closed, the hash is printed
+        if signal.getsignal(name) is not signal.SIG_IGN:   # nohup
+            signal.signal(name, interrupted)
     stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
-    log = ActionLog(pathlib.Path.home() / ".local" / "state" / "h2609" / "runs" / f"{stamp}-{os.getpid()}.jsonl")
+
+    def new_log(suffix: str = "") -> ActionLog:
+        return ActionLog(pathlib.Path.home() / ".local" / "state" / "h2609" / "runs"
+                         / f"{stamp}-{os.getpid()}{suffix}.jsonl")
     try:
         model = make_model(args.model, user_dir)
     except ModelError as error:
@@ -205,16 +240,26 @@ def main(argv: list[str] | None = None) -> int:
     if args.acp:
         from .acp import AcpServer
 
-        def make_agent(cwd, ask):
+        logs: list[ActionLog] = []
+
+        def make_agent(cwd, ask, ask_continue):
+            log = new_log(f"-{len(logs) + 1}")   # each session is an agent of its own
+            logs.append(log)
             return build_agent(model, cwd, args.max_turns, args.max_cost, user_dir, args.mode, ask,
                                sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
-                               check=args.check, external=external, servers=servers, pass_env=args.pass_env)
+                               check=args.check, external=external, servers=servers, pass_env=args.pass_env,
+                               ask_continue=ask_continue if args.mode == "default" else None)
         try:
             AcpServer(make_agent).serve()
+        except KeyboardInterrupt:
+            return 130
         finally:
+            for log in logs:
+                print(closing_line(log), file=sys.stderr)
             for server in servers:
                 server.close()
         return 0
+    log = new_log()
     agent = build_agent(model, pathlib.Path.cwd(), args.max_turns, args.max_cost,
                         user_dir, args.mode,
                         (lambda tool, a: ask_at_terminal(tool, a, agent.tools)) if sys.stdin.isatty() else None,
@@ -223,6 +268,9 @@ def main(argv: list[str] | None = None) -> int:
                         ask_continue=ask_to_continue if args.mode == "default" and sys.stdin.isatty() else None)
     try:
         result = agent.run(args.task)
+    except KeyboardInterrupt:
+        print(f"[interrupted; {agent.turns} turns; cost {agent.cost:.4f}]\n{closing_line(log)}", file=sys.stderr)
+        return 130
     finally:
         for server in servers:
             server.close()
@@ -231,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     checked = {True: "; check passed", False: "; check NOT passed", None: ""}[result.checked]
     print(f"[{result.status}{': ' + result.reason if result.reason else ''}{checked}; "
           f"{result.turns} turns; cost {result.cost:.4f}]", file=sys.stderr)
-    print(f"[action log: {log.path}; {log.seq} entries; final hash {log.last}]", file=sys.stderr)
+    print(closing_line(log), file=sys.stderr)
     return 0 if result.status == "answered" and result.checked is not False else 2
 
 

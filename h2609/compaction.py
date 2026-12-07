@@ -4,8 +4,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from .provider import text
+from .provider import MalformedResponse, text
 
+DEFAULT_BUFFER = 16_000
 SUMMARY_MARK = "[Summary of the earlier conversation]\n"
 PREVIOUS_MARK = "[Summary to update]\n"
 SUMMARY_SYSTEM = (
@@ -14,8 +15,8 @@ SUMMARY_SYSTEM = (
     "Keep decisions made, files changed, commands that mattered and their outcome, and anything "
     "unresolved. Do not drop a point from the summary so far unless the new transcript supersedes it."
 )
-# Thinking blocks are valid only in the unedited conversation that produced them,
-# so they cannot be kept once earlier messages are replaced by a summary.
+# Thinking blocks belong to the conversation that produced them. Once a summary replaces earlier
+# messages they are left out; whether the provider would still accept them was not tested.
 THINKING = ("thinking", "redacted_thinking")
 
 
@@ -47,18 +48,21 @@ def _transcript(messages: list[dict]) -> str:
 class Compaction:
     """A policy that compacts before a turn, and the routine the loop reuses on overflow."""
 
-    buffer_tokens: int = 16_000
+    buffer_tokens: int | None = None   # None: DEFAULT_BUFFER, or a quarter of a window too small for it
     keep_tail: int = 6
     count: int = 0
 
     def before_turn(self, agent) -> None:
         window = agent.model.context_window
-        # On a small window the fixed buffer would exceed it: keep at most a quarter free.
-        if agent.context_tokens >= window - min(self.buffer_tokens, window // 4):
+        buffer = min(DEFAULT_BUFFER, window // 4) if self.buffer_tokens is None else self.buffer_tokens
+        if agent.context_tokens >= window - buffer:
             self.compact(agent)
 
     def compact(self, agent) -> bool:
-        """Replace the middle of the conversation with a merged summary. False if nothing to merge."""
+        """Replace the middle of the conversation with a merged summary.
+
+        False, with the conversation as it was, if there is nothing to merge or no whole summary came back.
+        """
         messages = agent.messages
         start = max(1, len(messages) - self.keep_tail)
         # A tool result must stay with the call before it: begin the tail at an assistant message.
@@ -66,19 +70,30 @@ class Compaction:
             start += 1
         has_previous = len(messages) > 1 and _is_summary(messages[1])
         middle = messages[2 if has_previous else 1:start]
+        # In a continued session the current task is not the first message. It is kept as it is too.
+        current = [m for m in middle if m is agent.task]
+        middle = [m for m in middle if m is not agent.task]
         if not middle:
             return False
         request = ""
         if has_previous:
             request += PREVIOUS_MARK + messages[1]["content"][0]["text"][len(SUMMARY_MARK):] + "\n\n"
         request += "[Transcript since then]\n" + _transcript(middle)
-        reply = agent.model.complete(SUMMARY_SYSTEM, [{"role": "user", "content": [text(request)]}], [])
+        try:
+            reply = agent.model.complete(SUMMARY_SYSTEM, [{"role": "user", "content": [text(request)]}], [])
+        except MalformedResponse:
+            return False
         agent.cost += reply.cost
-        tail = [{"role": m["role"], "content": [b for b in m["content"] if b.get("type") not in THINKING]}
+        if reply.stop_reason in ("max_tokens", "model_context_window_exceeded", "refusal") or not reply.text.strip():
+            return False
+        tail = [m if m["role"] == "user" else
+                {"role": m["role"], "content": [b for b in m["content"] if b.get("type") not in THINKING]}
                 for m in messages[start:]]
         agent.messages = [messages[0],
                           {"role": "user", "content": [text(SUMMARY_MARK + reply.text)]},
-                          *tail]
+                          *current, *tail]
+        if agent.context is not None:
+            agent.context.forget_unless_in(tail)
         agent.context_tokens = estimate_tokens(agent.system, agent.messages)
         self.count += 1
         return True

@@ -21,16 +21,16 @@ def _digest(previous: str, entry: dict) -> str:
     return hashlib.sha256((previous + body).encode()).hexdigest()
 
 
-def _summarise(args: dict) -> dict:
+def _summarise(value):
     """Arguments as logged: long strings are replaced by their length, hash and first characters."""
-    out = {}
-    for key, value in args.items():
-        if isinstance(value, str) and len(value) > LONG:
-            out[key] = {"length": len(value), "sha256": hashlib.sha256(value.encode()).hexdigest(),
-                        "head": value[:200]}
-        else:
-            out[key] = value
-    return out
+    if isinstance(value, dict):
+        return {key: _summarise(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_summarise(item) for item in value]
+    if isinstance(value, str) and len(value) > LONG:
+        return {"length": len(value), "sha256": hashlib.sha256(value.encode("utf-8", "surrogatepass")).hexdigest(),
+                "head": value[:200]}
+    return value
 
 
 class ActionLog:

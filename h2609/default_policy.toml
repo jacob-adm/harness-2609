@@ -10,10 +10,19 @@
 id = "floor-recursive-delete-of-system-or-home"
 tool = "bash"
 floor = true
-command = '^(\S*/)?rm\s(.*\s)?(-\w*[rR]\w*|--recursive)\s(.*\s)?(/|/\*|~|~/|~/\*|\$HOME|\$HOME/|\$\{HOME\}|/(Users|home|etc|usr|var|bin|sbin|lib|opt|System|Library|Applications|boot|dev)(/\*?)?)(\s|$)'
+command = '^(\S*/)?rm\s(.*\s)?(-\w*[rR]\w*|--recursive)\s(.*\s)?(/+\*?|(~|\$HOME|\$\{HOME\})/*\*?|(/private)?/+(Users|home|root|etc|usr|var|bin|sbin|lib|opt|System|Library|Applications|boot|dev)(/+\*?)?|/(Users|home)/[^/\s]+(/+\*?)?)(\s|$)'
 reason = "recursive delete of the file system root, a system directory or the home directory"
-match = ["rm -rf /", "rm -fr ~", "true; rm -r --no-preserve-root /", "rm -rf $HOME", "echo $(rm -rf /etc)", "bash -c 'rm -rf ~/'", "rm --recursive /Users", "rm -rf / > /dev/null"]
-no_match = ["rm -rf build", "rm -rf ./node_modules", "echo 'rm -rf /'", "rm file.txt", "rm -rf /tmp/work/out", "rm -rf /usr/local/lib/old"]
+match = ["rm -rf /", "rm -fr ~", "true; rm -r --no-preserve-root /", "rm -rf $HOME", "echo $(rm -rf /etc)", "bash -c 'rm -rf ~/'", "rm --recursive /Users", "rm -rf / > /dev/null", "rm -rf $HOME/*", "rm -rf ${HOME}/", "rm -rf //", "rm -rf /private/etc", "rm -rf /Users/someone", "rm -rf /home/someone/*"]
+no_match = ["rm -rf build", "rm -rf ./node_modules", "echo 'rm -rf /'", "rm file.txt", "rm -rf /tmp/work/out", "rm -rf /usr/local/lib/old", "rm -rf /Users/someone/project/build", "rm -rf ~/project/build"]
+
+[[rule]]
+id = "floor-find-and-delete-in-system-or-home"
+tool = "bash"
+floor = true
+command = '^(\S*/)?find\s(.*\s)?(/+\*?|(~|\$HOME|\$\{HOME\})/*\*?|(/private)?/+(Users|home|root|etc|usr|var|bin|sbin|lib|opt|System|Library|Applications|boot|dev)(/+\*?)?|/(Users|home)/[^/\s]+(/+\*?)?)\s(.*\s)?(-delete|-exec(dir)?\s(\S*/)?rm)(\s|$)'
+reason = "deletes what it finds in the file system root, a system directory or the home directory"
+match = ["find / -delete", "find ~ -name '*.log' -delete", "find $HOME -type f -exec rm {} +"]
+no_match = ["find . -name '*.pyc' -delete", "find / -name x", "find ~/project/build -delete"]
 
 [[rule]]
 id = "floor-disk-tools"
