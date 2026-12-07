@@ -110,10 +110,7 @@ R10's "policy-as-code" is met by REQ-22.
 | R13 | **REQ-26** No inter-agent protocol is used inside the runtime. | Follows from REQ-24; no A2A or ACP client code exists in the package. | Adopted |
 | R14 | **REQ-27** Skills are directories with a `SKILL.md` that has a name and description in its front matter. Only names and descriptions are in the prompt; a skill's body is loaded when the model asks for it. | With two skills installed, the first request holds two descriptions and no body. After the model requests one, its body is in the next request and the other's is not. | Adopted |
 | R14 | **REQ-28** External integrations are MCP servers. The harness is an MCP client; server tools are subject to REQ-06 and to the policy of REQ-19 and REQ-22. | A test MCP server's tool is listed, called through the policy, and logged under REQ-21. | Adopted |
-| R14 | **REQ-29** Skills are treated as packages with trust tiers: a skill outside the directories the user has marked trusted is listed as untrusted and is not loaded. | A skill in an untrusted directory is not offered to the model. After the user trusts the directory, it is. | Adopted with a deviation |
-
-Deviation on R14: the recommendation names trust tiers, scanning and quarantine as the emerging
-baseline for third-party skills. The first release has trust tiers only.
+| R14 | **REQ-29** Skills are treated as packages with trust tiers: a skill outside the directories the user has marked trusted is listed as untrusted and is not loaded. A trusted skill is scanned before it is offered; one with a finding is quarantined until the user releases it. | A skill in an untrusted directory is not offered to the model. After the user trusts the directory, it is. Of a clean skill and one with a hidden instruction in a trusted directory, only the clean one is offered and the other is listed with its finding; after the user releases it, it is offered. | Adopted |
 
 ## What not to build
 
@@ -158,7 +155,6 @@ and they are this project's own choices:
 | Similarity-threshold edit matching | R5 asks for a fuzzy cascade and sets no threshold. No recorded failure needs more than whitespace; see the note under REQ-07. |
 | Tree-sitter symbol tool (part of R8) | See the deviation under REQ-17. |
 | Windows sandbox (part of R10) | Windows is not a supported system in the first release. |
-| Skill scanning and quarantine (part of R14) | See the deviation under REQ-29. |
 | Sub-agents, recursive composition, context forking | R12 says to stay single-agent until parallel exploration is shown to pay. |
 | Turn-level file checkpoints and rewind | A pattern in the paper, not a recommendation. The work tree is expected to be a git repository. |
 | Presenting the client as another vendor's harness to use its subscription login | The paper records this as a pattern in one system. This project uses the provider's own developer credentials: an API key, or the sign-in of the provider's command-line tool. |
@@ -198,7 +194,7 @@ open.
 | REQ-26 | `tests/test_acp.py` `SingleAgent.test_req26_*` | passing |
 | REQ-27 | `tests/test_skills_deferred.py` `Skills.test_req27_*` | passing |
 | REQ-28 | `tests/test_mcp.py` `Client.test_req28_*` | passing |
-| REQ-29 | `tests/test_skills_deferred.py` `Trust.test_req29_*` | passing |
+| REQ-29 | `tests/test_skills_deferred.py` `Trust.test_req29_*`, `tests/test_skill_scan.py` `Scan.test_req29_*` | passing |
 | REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
 | REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`, `tests/test_models_memory.py` `GenericAdapter.test_req31_*`; turn and cost caps in `tests/test_harness.py` | passing |
 | REQ-32 | `tests/test_caps_check.py` `FinishCheck.test_req32_*` | passing |
@@ -303,7 +299,19 @@ Limits of the deferred loading and skill rows:
   tools, under the same policy and sandbox.
 - REQ-29: trust is given to a directory, not to a version of its contents. A skill added to a
   trusted directory later, including one a run writes into a trusted project directory, is
-  offered from the next session on. There is no scanning and no quarantine (the deviation above).
+  scanned and, if nothing is found, offered from the next session on. Only a release is tied to
+  contents.
+- REQ-29: the scan finds the signs listed in `h2609/skill_rules.toml` and files it cannot read. It
+  does not show that a skill is safe. A harmful instruction in plain words that no rule describes
+  passes, and so does one in a picture, in a file outside the skill that the skill's text names, or
+  in text fetched later. There was no independent set of malicious skills to test with, so no
+  detection rate is claimed. [The false alarms are measured](skill-scan.md).
+- REQ-29: the scan covers a skill when the session starts and its contents are compared when it is
+  loaded. A script in the skill that changes after that is not compared again when it is run.
+  Serving the Agent Client Protocol, the reason for a quarantine is shown by `--skills-list` only,
+  unless the skill is in the directory the server was started in.
+- REQ-29: a file the scan cannot read is a finding even when it is harmless, such as a compiled
+  Python file left by a script, or the `.git` directory of a cloned skill.
 - REQ-29: a loaded skill's text reaches the model as instructions, not inside
   untrusted-content markers. That is the meaning of trusting the directory.
 

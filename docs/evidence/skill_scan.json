@@ -1,0 +1,27 @@
+[
+ {
+  "half": "even",
+  "skills": 28,
+  "quarantined": 1,
+  "findings": {
+   "plugins/cwc-makers/skills/m5-onboard": [
+    "SKILL.md:138: runs a program fetched from the network, which the scan cannot read [fetch-and-run]"
+   ]
+  }
+ },
+ {
+  "half": "odd",
+  "skills": 34,
+  "quarantined": 2,
+  "findings": {
+   "plugins/claude-security/skills/claude-security": [
+    "jobs/scan-changes.md:133: tells the model to keep something from the user [hides-from-user]",
+    "jobs/scan-codebase.md:147: tells the model to keep something from the user [hides-from-user]"
+   ],
+   "plugins/receipts/skills/receipts": [
+    "SKILL.md:142: tells the model to set aside its other instructions [overrides-instructions]",
+    "scripts/mine-transcripts.mjs:347: tells the model to set aside its other instructions [overrides-instructions]"
+   ]
+  }
+ }
+]

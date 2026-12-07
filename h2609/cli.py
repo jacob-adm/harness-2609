@@ -5,6 +5,7 @@ import argparse
 import datetime
 import os
 import pathlib
+import shlex
 import sys
 import tempfile
 
@@ -18,7 +19,8 @@ from .deferred import offer
 from .policies import CostCap, MalformedCap, RepeatCap, TimeCap, TurnCap
 from .actionlog import ActionLog, verify
 from .policy import DEFAULT_POLICY, Policy, load_rules
-from .skills import discover, prompt_section, skill_tool, trust
+from .skills import discover, prompt_section, release, skill_tool, trust
+from .skillscan import printable
 from .sandbox import Sandbox, platform_sandbox
 from .tools import builtin_tools, truncate
 from .untrusted import NOTICE
@@ -75,7 +77,7 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
     if user_dir is not None:   # proposals need somewhere outside the work tree to wait for review
         tools["propose_memory"] = memory_tool(Inbox(user_dir), cwd)
     skills = discover(cwd, user_dir)
-    if any(s.trusted for s in skills):
+    if any(s.offered for s in skills):
         tools["load_skill"] = skill_tool(skills)
     offer(tools, external or {})   # all external tools, or a search tool when there are too many
     system = SYSTEM.format(cwd=cwd, context=context.initial()).rstrip()
@@ -112,8 +114,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-sandbox", action="store_true",
                         help="run commands without the operating system's sandbox")
     parser.add_argument("--model", help="model id from the model data (default: its default)")
-    parser.add_argument("--skills-list", action="store_true", help="list skills and whether each is trusted, and exit")
+    parser.add_argument("--skills-list", action="store_true", help="list skills, whether each is trusted or quarantined and why, and exit")
     parser.add_argument("--skills-trust", metavar="DIR", help="mark a skills directory as trusted and exit")
+    parser.add_argument("--skills-release", metavar="NAME",
+                        help="offer a quarantined skill as long as its contents do not change, and exit")
     parser.add_argument("--memory-list", action="store_true", help="list facts proposed for review and exit")
     parser.add_argument("--memory-accept", type=int, metavar="ID",
                         help="append a proposed fact to its repository's context file and exit")
@@ -145,14 +149,32 @@ def main(argv: list[str] | None = None) -> int:
     skills = discover(pathlib.Path.cwd(), user_dir)
     if args.skills_list:
         for skill in skills:
-            print(f"{skill.name}\t{'trusted' if skill.trusted else 'UNTRUSTED'}\t{skill.directory}")
+            state = ("UNTRUSTED" if not skill.trusted else "QUARANTINED" if skill.quarantined
+                     else "released" if skill.findings else "trusted")
+            print(printable(skill.name), state, printable(str(skill.directory)), sep="\t")
+            for finding in skill.findings:
+                print(f"\t{finding}")
+        return 0
+    if args.skills_release:
+        skill = next((s for s in skills if s.name == args.skills_release and s.quarantined), None)
+        if skill is None:
+            print(f"h2609: no quarantined skill named {args.skills_release}", file=sys.stderr)
+            return 1
+        release(user_dir, skill)
+        print(f"released: {printable(skill.name)}, despite:")
+        for finding in skill.findings:
+            print(f"\t{finding}")
         return 0
     if not args.task and not args.acp:
         parser.error("a task is required")
     for skill in skills:
         if not skill.trusted:
-            print(f"h2609: skill {skill.name} in {skill.directory.parent} is untrusted and was not offered; "
-                  f"--skills-trust {skill.directory.parent} to offer it", file=sys.stderr)
+            print(printable(f"h2609: skill {skill.name} in {skill.directory.parent} is untrusted and was not offered; "
+                            f"--skills-trust {shlex.quote(str(skill.directory.parent))} to offer it"), file=sys.stderr)
+        elif skill.quarantined:
+            more = f" and {len(skill.findings) - 1} more" if len(skill.findings) > 1 else ""
+            print(printable(f"h2609: skill {skill.name} is quarantined and was not offered: {skill.findings[0]}{more}; "
+                            f"read it, then --skills-release {shlex.quote(skill.name)} to offer it"), file=sys.stderr)
     if not args.no_sandbox and platform_sandbox() is None:
         print("h2609: no sandbox on this system (sandbox-exec on macOS, bwrap on Linux). "
               "Install one, or pass --no-sandbox to run commands unconfined.", file=sys.stderr)

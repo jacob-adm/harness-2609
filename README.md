@@ -5,7 +5,7 @@ A small coding agent harness that implements the 18 design recommendations of th
 with each recommendation traced to a requirement and a test.
 
 **Status: early.** All 34 requirements derived from the paper have a passing acceptance test
-(the trace, with the limits of each, is in [the requirements](docs/requirements.md#trace)). Five
+(the trace, with the limits of each, is in [the requirements](docs/requirements.md#trace)). Four
 recommendations are adopted with a stated deviation. The harness has been run on a handful of
 small tasks only: nothing here measures how well it solves real ones.
 
@@ -48,6 +48,19 @@ task calls for it. Skills in `~/.config/h2609/skills/` are trusted. Skills in a 
 h2609 --skills-list
 h2609 --skills-trust .h2609/skills
 ```
+
+A trusted skill is scanned before it is offered: for hidden text, instructions to ignore other
+instructions or keep something from you, programs fetched and run, credential paths, links out of
+the skill, and files that cannot be read as text. A skill with a finding is quarantined.
+`--skills-list` names the file, line and reason. Read it, and if it is fine, release it:
+
+```
+h2609 --skills-release NAME
+```
+
+A release ends when any file of the skill changes. The rules are data in
+[`h2609/skill_rules.toml`](h2609/skill_rules.toml). The scan finds known signs; it does not show
+that a skill is safe.
 
 ## Editors and other hosts
 
@@ -133,6 +146,7 @@ is asked about in default mode and refused in the other two.
   word for word next to the code and tests that answer it. A test checks the quotations against
   [the verbatim text](docs/paper-section16.md) and checks that every named file and test exists.
 - [Symbol search test](docs/symbol-search.md): why there is no tree-sitter tool, with the numbers.
+- [Skill scan test](docs/skill-scan.md): how often the scan quarantines an ordinary skill.
 - [Side by side with two minimal harnesses](docs/comparison.md): what Mini-SWE-Agent, Pi
   and this project each did on one task with one model, and what this project adds.
 
