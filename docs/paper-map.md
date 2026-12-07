@@ -68,7 +68,7 @@ deleting a mapped test fails the suite and names the row.
 | R14.1 | "Use Skills for capability templates (workflows, domain knowledge, procedural recipes)" | REQ-27 | h2609/skills.py | test_skills_deferred.Skills.test_req27_* |
 | R14.2 | "MCP for external integrations (Slack, databases, internal APIs)" | REQ-28 | h2609/mcp.py | test_mcp.Client.test_req28_* |
 | R14.3 | "If you install third-party skills, treat them as packages: trust tiers" | REQ-29 | h2609/skills.py | test_skills_deferred.Trust.test_req29_* |
-| R14.4 | "scanning, and quarantine (Hermes) are the emerging baseline" | Deviation (REQ-29) | — | — |
+| R14.4 | "scanning, and quarantine (Hermes) are the emerging baseline" | REQ-29 | h2609/skillscan.py, h2609/skill_rules.toml, h2609/skills.py | test_skill_scan.Scan.test_req29_* |
 | R15.1 | "Do not use LangChain, LangGraph, AutoGen, CrewAI, LlamaIndex, Pydantic AI, Genkit, Google ADK, or Semantic Kernel for the agent runtime." | REQ-30 | pyproject.toml | test_harness.Dependencies.test_req17_req30_* |
 | R15.2 | "Use raw SDK calls" | REQ-30 | h2609/anthropic_provider.py, h2609/openai_provider.py | test_harness.Dependencies.test_req17_req30_the_package_imports_none_of_them |
 | R16.1 | "Do not build a vector-embedding retrieval layer for code." | REQ-17 | pyproject.toml | test_harness.Dependencies.test_req17_req30_* |
@@ -86,7 +86,7 @@ recommendation, this project follows the recommendation; requirements.md lists t
 
 ## Open clauses
 
-Five clauses are not fully met. Each is stated as a deviation in requirements.md:
+Four clauses are not fully met. Each is stated as a deviation in requirements.md:
 
 | Clause | What is missing |
 |---|---|
@@ -94,4 +94,3 @@ Five clauses are not fully met. Each is stated as a deviation in requirements.md
 | R7.2 | The kept tail drops the model's thinking blocks. |
 | R8.2 | No tree-sitter symbol extraction. [A prototype was tested and dropped](symbol-search.md). |
 | R10.1 | No Windows sandbox. |
-| R14.4 | No scanning or quarantine of skills. |
