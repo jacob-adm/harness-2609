@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import anthropic
 
-from .provider import ContextOverflow, Response
+from .provider import ContextOverflow, ProviderError, Response
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
@@ -31,7 +31,13 @@ class AnthropicModel:
         except anthropic.BadRequestError as error:
             if self._over_window(system, messages, tools):
                 raise ContextOverflow(str(error)) from error
-            raise
+            raise ProviderError(str(error)) from error
+        except anthropic.AnthropicError as error:   # the library has already tried a passing fault again
+            raise ProviderError(f"{type(error).__name__}: {error}") from error
+        except TypeError as error:
+            if "authentication" not in str(error):
+                raise
+            raise ProviderError(str(error)) from error   # how the library says that it found no credentials
         usage = message.usage
         written = getattr(usage, "cache_creation_input_tokens", 0) or 0
         read = getattr(usage, "cache_read_input_tokens", 0) or 0

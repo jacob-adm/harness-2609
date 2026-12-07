@@ -5,19 +5,19 @@ format (content blocks) to chat-completions messages and back.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
-from .provider import ContextOverflow, MalformedResponse, Response, text
+from .provider import ContextOverflow, MalformedResponse, ProviderError, Response, text
 
 OVERFLOW_CODES = {"context_length_exceeded", "string_above_max_length"}
 UNPARSED_CALL = "error parsing tool call"   # Ollama, with HTTP 500, for a call that is not valid JSON
-
-
-class ProviderError(Exception):
-    """The server refused the request or sent something that is not a chat completion."""
+WAITS = (1.0, 4.0)   # seconds before the second and the third try of a fault that may pass
+LONGEST_WAIT = 30.0  # however long the server asks for
 
 
 def to_chat(system: str, messages: list[dict]) -> list[dict]:
@@ -86,29 +86,51 @@ class OpenAICompatibleModel:
         if self.key:
             headers["Authorization"] = f"Bearer {self.key}"
         request = urllib.request.Request(self.url, json.dumps(body).encode(), headers)
+        raw = self._send(request)
         try:
-            with urllib.request.urlopen(request, timeout=self.info.get("timeout", 600)) as answer:
-                reply = json.loads(answer.read())
-        except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", "replace")
-            try:
-                code = (json.loads(detail).get("error") or {}).get("code")
-            except (ValueError, AttributeError):
-                code = None
-            if code in OVERFLOW_CODES:
-                raise ContextOverflow(detail) from error
-            if error.code == 500 and UNPARSED_CALL in detail:
-                raise MalformedResponse(detail) from error
-            raise ProviderError(f"{self.url}: HTTP {error.code}: {detail[:500]}") from error
-        except urllib.error.URLError as error:
-            raise ProviderError(f"{self.url}: {error.reason}") from error
-        try:
+            reply = json.loads(raw)
             content, stop = from_chat(reply)
-        except (KeyError, IndexError, TypeError) as error:
-            raise ProviderError(f"{self.url}: not a chat completion: {str(reply)[:300]}") from error
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
+            raise ProviderError(f"{self.url}: not a chat completion: {raw[:300].decode('utf-8', 'replace')}") from error
         usage = reply.get("usage") or {}
         tokens_in, tokens_out = usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
         cost = (tokens_in * self.info.get("input_per_mtok", 0.0)
                 + tokens_out * self.info.get("output_per_mtok", 0.0)) / 1_000_000
         return Response(content=content, stop_reason=stop, input_tokens=tokens_in,
                         output_tokens=tokens_out, cost=cost)
+
+    def _send(self, request: urllib.request.Request) -> bytes:
+        """The body of the server's answer. A fault that may pass is tried again, at most twice."""
+        for wait in (*WAITS, None):
+            try:
+                with urllib.request.urlopen(request, timeout=self.info.get("timeout", 600)) as answer:
+                    return answer.read()
+            except urllib.error.HTTPError as error:
+                detail = _body(error)
+                try:
+                    code = (json.loads(detail).get("error") or {}).get("code")
+                except (ValueError, AttributeError):
+                    code = None
+                if code in OVERFLOW_CODES:
+                    raise ContextOverflow(detail) from error
+                if error.code == 500 and UNPARSED_CALL in detail:
+                    raise MalformedResponse(detail) from error
+                fault, may_pass = f"HTTP {error.code}: {detail[:500]}", error.code in (408, 429) or error.code >= 500
+                asked = error.headers.get("Retry-After", "")
+                if wait is not None and asked.isdecimal():
+                    wait = min(max(wait, float(asked)), LONGEST_WAIT)
+            except (OSError, http.client.HTTPException) as error:
+                reason = getattr(error, "reason", error)
+                # A request that ran into its time limit would only run into it again.
+                fault, may_pass = f"{type(reason).__name__}: {reason}", not isinstance(reason, TimeoutError)
+            if wait is None or not may_pass:
+                raise ProviderError(f"{self.url}: {fault}")
+            time.sleep(wait)
+        raise AssertionError("not reached")
+
+
+def _body(error: urllib.error.HTTPError) -> str:
+    try:
+        return error.read().decode("utf-8", "replace")
+    except (OSError, http.client.HTTPException):
+        return "(the error's text could not be read)"
