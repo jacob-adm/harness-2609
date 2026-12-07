@@ -179,7 +179,7 @@ class NoServiceTools(Workdir):
         network = re.compile(r"^\s*(?:import|from)\s+(urllib|http|socket|ssl|requests|httpx|aiohttp|anthropic|openai)\b", re.M)
         users = {source.name: sorted(set(network.findall(source.read_text()))) for source in PACKAGE.glob("*.py")}
         self.assertEqual({name: found for name, found in users.items() if found},
-                         {"anthropic_provider.py": ["anthropic"], "openai_provider.py": ["urllib"]})
+                         {"anthropic_provider.py": ["anthropic"], "openai_provider.py": ["http", "urllib"]})
 
 
 if __name__ == "__main__":

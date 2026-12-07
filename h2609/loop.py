@@ -9,7 +9,7 @@ from typing import Callable
 from .compaction import estimate_tokens
 from .context import ContextFiles
 from .policies import Policy, StopRun
-from .provider import ContextOverflow, MalformedResponse, Model, Response, text
+from .provider import ContextOverflow, MalformedResponse, Model, ProviderError, Response, text
 from .tools import Tool, exit_status, truncate
 from .untrusted import wrap
 
@@ -131,6 +131,8 @@ class Agent:
             return self._result("stopped", reason=str(stop))
         except ContextOverflow:
             return self._result("error", reason="the conversation does not fit the context window after compaction")
+        except ProviderError as error:
+            return self._result("error", reason=str(error))
 
     def _result(self, status: str, answer: str = "", reason: str = "", checked: bool | None = None) -> Result:
         if checked is None and self.finish_check is not None:

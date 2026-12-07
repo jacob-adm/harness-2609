@@ -169,7 +169,7 @@ open.
 | REQ-01 | `tests/test_harness.py` `Loop.test_req01_*` | passing |
 | REQ-02 | `tests/test_harness.py` `Loop.test_req02_*` | passing |
 | REQ-03 | `tests/test_models_memory.py` `ModelData.test_req03_*` | passing |
-| REQ-04 | `tests/test_models_memory.py` `Contract.test_req04_*`, `GenericAdapter.test_req04_*` | passing |
+| REQ-04 | `tests/test_models_memory.py` `Contract.test_req04_*`, `GenericAdapter.test_req04_*`, `tests/test_faults.py` `ProviderFaults.test_req04_*` | passing |
 | REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
 | REQ-06 | `tests/test_skills_deferred.py` `Deferred.test_req06_*` | passing |
 | REQ-07 | `tests/test_harness.py` `Tools.test_req07_*`, `tests/test_fuzzy_edit.py` `FuzzyEdit.test_req07_*`, `tests/test_endings.py` `LineEndings.test_req07_*` | passing |
@@ -185,7 +185,7 @@ open.
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
 | REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*` | passing |
 | REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
-| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
+| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
@@ -202,10 +202,13 @@ open.
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
 
 Notes on the passing rows. REQ-05: the rule for later tools has nothing to check yet. REQ-16: the
-tests raise the overflow from a scripted model; the adapter's own detection of an overflow (it
-counts the rejected request's tokens) has no test. REQ-17 and REQ-30: the tests read the declared
-dependencies and the package's imports; there is no lock file yet. The model adapter has no
-automated test; it was exercised by one live run.
+tests raise the overflow from a scripted model and from a local server in front of each adapter.
+REQ-17 and REQ-30: the tests read the declared
+dependencies and the package's imports; there is no lock file yet. 
+A fault of the model server ends the run with status `error`, its reason, the cost and the log's
+hash. Before that, a fault that may pass (HTTP 408, 429 and 5xx, a dropped connection) is tried
+again twice; the Anthropic library does this itself. The waits are not part of the time cap: a
+server that answers slowly can hold a run beyond it, because caps are checked between turns.
 
 Limits of the policy rows, which the tests do not hide:
 
@@ -253,6 +256,9 @@ Limits of the sandbox and log rows:
   resolved path, not by the operating system.
 - Commands that write outside the work tree as a side effect, such as package managers filling a
   cache in the home directory, fail under the sandbox.
+- A command's processes are stopped when the command ends or times out, so a server started in the
+  background does not outlive its call. On Linux this holds for every process. On macOS, and with
+  `--no-sandbox`, a process that moves to its own session is not stopped.
 - `--no-sandbox` turns the sandbox off. The decision is still logged for every call.
 - REQ-21: the log is written outside the directories a sandboxed command can write. An entry
   that is changed, removed or reordered breaks the chain. Entries cut from the end leave a shorter

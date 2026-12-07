@@ -20,6 +20,10 @@ class MalformedResponse(Exception):
     """The model wrote a tool call that its server could not parse, so there is no response."""
 
 
+class ProviderError(Exception):
+    """The model server cannot be reached, refused the request or sent something that is not a response."""
+
+
 @dataclass
 class Response:
     content: list[dict]

@@ -172,8 +172,8 @@ class GenericAdapter(Workdir):
         model, _ = self.model([over])
         with self.assertRaises(ContextOverflow):
             model.complete("s", [{"role": "user", "content": [text("x")]}], [])
-        model, _ = self.model([(500, {"error": {"message": "boom"}})])
-        with self.assertRaisesRegex(ProviderError, "HTTP 500.*boom"):
+        model, _ = self.model([(500, {"error": {"message": "boom"}})] * 3)
+        with mock.patch("h2609.openai_provider.time.sleep"), self.assertRaisesRegex(ProviderError, "HTTP 500.*boom"):
             model.complete("s", [{"role": "user", "content": [text("x")]}], [])
         model, _ = self.model([(200, {"unexpected": True})])
         with self.assertRaisesRegex(ProviderError, "not a chat completion"):
@@ -203,9 +203,11 @@ class GenericAdapter(Workdir):
 
     def test_req31_another_server_error_is_not_taken_for_a_malformed_call(self):
         model, server = self.model([(500, {"error": {"message": "out of memory"}}), chat_reply("done")])
-        with self.assertRaisesRegex(ProviderError, "out of memory"):
-            build_agent(model, self.dir, mode="bypass", sandbox=False).run("task")
-        self.assertEqual(len(server.requests), 1)
+        agent = build_agent(model, self.dir, mode="bypass", sandbox=False)
+        with mock.patch("h2609.openai_provider.time.sleep") as slept:
+            result = agent.run("task")
+        self.assertEqual((result.status, result.text), ("answered", "done"))   # tried again, not told to the model
+        self.assertEqual((len(server.requests), len(agent.messages), slept.call_count), (2, 2, 1))
 
     def test_req04_the_key_comes_from_the_named_environment_variable_only(self):
         with mock.patch.dict("os.environ", {"TEST_H2609_KEY": "secret-value"}):
