@@ -171,7 +171,7 @@ open.
 | REQ-03 | `tests/test_models_memory.py` `ModelData.test_req03_*` | passing |
 | REQ-04 | `tests/test_models_memory.py` `Contract.test_req04_*`, `GenericAdapter.test_req04_*`, `tests/test_faults.py` `ProviderFaults.test_req04_*` | passing |
 | REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
-| REQ-06 | `tests/test_skills_deferred.py` `Deferred.test_req06_*` | passing |
+| REQ-06 | `tests/test_skills_deferred.py` `Deferred.test_req06_*`, `SearchCutOff.test_req06_*` | passing |
 | REQ-07 | `tests/test_harness.py` `Tools.test_req07_*`, `tests/test_fuzzy_edit.py` `FuzzyEdit.test_req07_*`, `tests/test_endings.py` `LineEndings.test_req07_*` | passing |
 | REQ-08 | `tests/test_mcp.py` `NoServiceTools.test_req08_*` | passing |
 | REQ-09 | `tests/test_harness.py` `Context.test_req09_*` | passing |
@@ -311,8 +311,8 @@ Limits of the deferred loading and skill rows:
   the four of REQ-05 the harness adds `propose_memory` when a configuration directory is in use
   and `load_skill` when a trusted skill exists, so fewer external tools fit under the threshold
   than the requirement's wording suggests.
-- REQ-06: the search matches words in names and descriptions and returns at most five tools. It
-  is not a semantic search. A changed tool list ends the provider's prompt cache for that request.
+- REQ-06: the search matches words in names and descriptions and returns at most five tools,
+  and says how many more match. It is not a semantic search. A changed tool list ends the provider's prompt cache for that request.
 - REQ-27: front matter is read as single-line `key: value` pairs, not as full YAML. A skill's
   scripts and other files are not treated specially; the model reaches them with the ordinary
   tools, under the same policy and sandbox.
