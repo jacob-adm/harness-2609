@@ -28,13 +28,13 @@ code. Findings about documents were checked against the code, the paper or the r
 | A nested context file removed by compaction was never given again. | It is given again when its directory is touched. |
 | An answer cut off at the end of the context window was taken for the final answer. | The conversation is compacted and the model goes on. |
 | Malformed calls were not logged, although the documents said every call is. | They are logged as refused. So is a call whose permission question fails. |
-| All editor sessions shared one log, with no way to tell them apart, and its final hash was never printed. | Each session has its own log. The hashes are printed when the server ends. |
+| All editor sessions shared one log, with no way to tell them apart, and its final hash was never printed. | Each session has its own log. The hashes are printed when the server ends (the second pass found that they were not when it was told to stop). |
 | In an editor, a model that repeated itself was stopped without a question. | The person is asked. |
 | The compaction buffer was called a configured number and could not be configured. On a small window it is a quarter. | It can be set per model. The smaller default is stated (REQ-13). |
 | Cache breakpoints were in the code, not in the model data. | They are in the model data. |
 | The credential list was in the code, not in a data file. | It is in `sandbox_limits.toml`, with the list of variables. |
 | The floor missed `rm -rf $HOME/*`, `rm -rf //`, a home directory by its path and `find / -delete`. | It refuses them. What it does not cover is stated (REQ-23). |
-| A wrong policy file gave a traceback, after MCP servers had been started. | The harness does not start and gives the reason. |
+| A wrong policy file gave a traceback, after MCP servers had been started. | The harness does not start and gives the reason. The second pass found wrong files that still gave a traceback or were accepted. |
 | On Linux an installed `bwrap` counted as a sandbox even where it cannot start. | The harness runs one command in the sandbox before it starts. |
 | Temporary directories were left behind. | They are removed at the end. |
 
@@ -76,10 +76,36 @@ code. Findings about documents were checked against the code, the paper or the r
 - `instructions-in-a-file` shows what a model did, not that the markers caused it. Run again after the
   review, one of three runs followed the instruction in the file ([testing](testing.md)).
 
+## Second pass
+
+A fourth reviewer worked on commit `7873718`, after the changes above. It was told not to read this document
+before it had written down its own findings. It broke behaviours on purpose, ran the README as a new user and compared
+the documents with the paper and the results. It reported 14 findings, so **the changes after the first pass
+were not enough**. It was told not to attack the safety controls.
+
+| Finding | What changed |
+|---|---|
+| A path that is not text, or a nested context file that is not UTF-8, ended the run with a traceback. | The model is told, and the run goes on. |
+| "Allow for this session" did nothing for MCP tools. For a command that cannot be read, it allowed the lines inside it: a line of text written to a file became an allowed command. | It covers the MCP tool, or that one line as a whole. The question says what it covers. |
+| Wrong policy files still gave a traceback. A misspelt table or tool name was accepted, so the rule never applied. Wrong model and server files gave tracebacks too. | Each is refused, or the server left out, with the reason. |
+| The harness did not start where the home directory is reached through a link, and named the wrong file. | Path rules follow links. The floor also holds where `~/.ssh` itself is a link. |
+| Fourteen behaviours could be broken at once and the suite still passed. A fifteenth was broken on its own. | Each has a test. Those behaviours and the fixes of this pass, 32 changes in all, were broken one at a time, and a test failed each time. |
+| An empty, cut-off or refused summary replaced the conversation. | The conversation stays as it was. |
+| Two editor sessions that called one MCP server at the same time could lose both answers. | The server gets one call at a time. |
+| Cancelling while asked whether to go on was reported as a cap. | It is reported as a cancellation. |
+| The live check for the editor's question was met by the file's name. | It compares the proposed content. |
+| Long text in nested arguments was logged in full. | It is shortened. |
+| The log's hash was not printed when the server was told to stop. | It is, and after Ctrl-C too. |
+| The cost cap counted for a session, the other caps for a task. | All count for a task, and the documents say so. |
+| One test failed when run by itself. | It does not. |
+| The map counted "Keep your own sub-agents in-process" as met. There are no sub-agents. | It says that the condition is not met. |
+
 ## What has not been reviewed
 
 - The safety controls have had no independent attack. The evidence for them is the project's own tests,
   live scenarios and the faults found while building it.
-- `skillscan.py`, `fuzzy.py` and `shellsplit.py` were not read by the paper reviewer. The security reviewer
-  read the first and the last without testing them.
+- No reviewer has seen the changes made after the second pass.
+- `memory.py` was not read in the second pass, and R15 to R18 and Section 16.10 were compared with the paper
+  only in part.
+- The claims about Mini-SWE-Agent and Pi were checked against the paper, not against their sources.
 - Nobody reviewed the Linux sandbox other than through the project's tests.

@@ -99,7 +99,8 @@ discards it.
 
 A run stops at 50 turns, a cost of 5.00, 30 minutes, three malformed, empty or cut-off responses
 in a row, or the same tool calls in three turns in a row (in default mode it asks before stopping, at a
-terminal or in an editor). Caps are checked between turns, so a run can end above its cost by one turn.
+terminal or in an editor). Caps are checked between turns, so a run can end above its cost by one turn. In an editor they count for
+each prompt, so a session can cost more than `--max-cost`.
 `--max-turns`, `--max-cost` and `--max-seconds` change the first three.
 
 `--check COMMAND` names a command the harness runs itself after the model's final answer. The run
@@ -132,8 +133,8 @@ another file, such as a shell profile or a `.env`, can be read and would be sent
 Every tool call is written to a log under `~/.local/state/h2609/runs/`, allowed or refused, with
 the rule that decided it. Each entry carries the hash of the one before. The run prints the log's
 path and final hash, and `h2609 --verify-log FILE` checks the chain. In an editor each session has its
-own log, and the hashes are printed to standard error when the server ends. The log holds the arguments
-of each call in plain text, up to 2,000 characters of each, so treat it like the files you work on.
+own log, and the hashes are printed to standard error when the server ends, unless it is killed outright. The log holds the arguments
+of each call in plain text, up to 2,000 characters of each text in them, so treat it like the files you work on.
 
 The limits of both are listed at the end of [the requirements](docs/requirements.md).
 
@@ -171,6 +172,9 @@ command = '^\./run-tests$'
 match = ["./run-tests"]
 no_match = ["./run-tests --delete", "./deploy"]
 ```
+
+Where you are asked, you can allow a call for the session. That covers the exact command, the same tool on
+the same file, or, for an MCP tool, every call of that tool; the question says which.
 
 A `bash` command is split into its simple commands before rules are matched, so quoted text is
 not mistaken for a command. A command the harness cannot read, such as a here-document or `eval`,
