@@ -174,35 +174,35 @@ open.
 |---|---|---|
 | REQ-01 | `tests/test_harness.py` `Loop.test_req01_*` | passing |
 | REQ-02 | `tests/test_harness.py` `Loop.test_req02_*` | passing |
-| REQ-03 | `tests/test_models_memory.py` `ModelData.test_req03_*`; `tests/test_wrong_input.py` `Files.test_req03_*` | passing |
+| REQ-03 | `tests/test_models_memory.py` `ModelData.test_req03_*`; `tests/test_wrong_input.py` `Files.test_req03_*`; `tests/test_ordinary_use.py` `ModelData.test_req03_*` | passing |
 | REQ-04 | `tests/test_models_memory.py` `Contract.test_req04_*`, `GenericAdapter.test_req04_*`, `tests/test_faults.py` `ProviderFaults.test_req04_*` | passing |
 | REQ-05 | `tests/test_harness.py` `Tools.test_req05_*` | passing |
 | REQ-06 | `tests/test_skills_deferred.py` `Deferred.test_req06_*`, `SearchCutOff.test_req06_*` | passing |
 | REQ-07 | `tests/test_harness.py` `Tools.test_req07_*`, `tests/test_fuzzy_edit.py` `FuzzyEdit.test_req07_*`, `tests/test_endings.py` `LineEndings.test_req07_*` | passing |
 | REQ-08 | `tests/test_mcp.py` `NoServiceTools.test_req08_*` | passing |
-| REQ-09 | `tests/test_harness.py` `Context.test_req09_*`; `tests/test_wrong_input.py` `Calls.test_req09_*` | passing |
+| REQ-09 | `tests/test_harness.py` `Context.test_req09_*`; `tests/test_wrong_input.py` `Calls.test_req09_*`; `tests/test_ordinary_use.py` `Kept.test_req09_*` | passing |
 | REQ-10 | `tests/test_harness.py` `Context.test_req10_*`; `tests/test_long_sessions.py` `LongSessions.test_req10_*`; `tests/test_wrong_input.py` `Calls.test_req10_*`; `tests/test_details.py` `AfterCompaction.test_req10_*` | passing |
 | REQ-11 | `tests/test_skills_deferred.py` `Skills.test_req11_*`, `tests/test_mcp.py` `ServerContext.test_req11_*`; `tests/test_details.py` `Servers.test_req11_*` | passing |
-| REQ-12 | `tests/test_models_memory.py` `Memory.test_req12_*`, `tests/test_endings.py` `LineEndings.test_req12_*` | passing |
+| REQ-12 | `tests/test_models_memory.py` `Memory.test_req12_*`, `tests/test_endings.py` `LineEndings.test_req12_*`; `tests/test_ordinary_use.py` `Facts.test_req12_*` | passing |
 | REQ-13 | `tests/test_harness.py` `Compacting.test_req13_*`; `tests/test_long_sessions.py` `Buffer.test_req13_*` | passing |
 | REQ-14 | `tests/test_harness.py` `Compacting.test_req14_*`; `tests/test_long_sessions.py` `LongSessions.test_req14_*`; `tests/test_wrong_input.py` `Summaries.test_req14_*` | passing |
 | REQ-15 | `tests/test_harness.py` `Compacting.test_req15_*` | passing |
 | REQ-16 | `tests/test_harness.py` `Compacting.test_req16_*`; `tests/test_long_sessions.py` `LongSessions.test_req16_*` | passing |
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*`; `tests/test_harness.py` `Tools.test_req17_*` | passing |
 | REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*`, `tests/test_question.py` `AtATerminal.test_req18_*` | passing |
-| REQ-19 | `tests/test_policy.py` `Scopes.*`; `tests/test_wrong_input.py` `ForThisSession.test_req19_*`; `tests/test_details.py` `Answers.test_req19_*` | passing |
-| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*`; `tests/test_secrets.py` `Secrets.test_req20_*`, `FromTheCommandLine.test_req20_*`; `tests/test_start_and_log.py` `Start.test_req20_*`; `tests/test_details.py` `Credentials.test_req20_*` | passing on macOS and Linux |
-| REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*`; `tests/test_start_and_log.py` `EveryCall.test_req21_*`, `OverTheProtocol.test_req21_*`; `tests/test_wrong_input.py` `Calls.test_req21_*`, `Ending.test_req21_*` | passing |
-| REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*`; `tests/test_start_and_log.py` `Start.test_req22_*`; `tests/test_wrong_input.py` `Files.test_req22_*`; `tests/test_details.py` `Rules.test_req22_*` | passing |
+| REQ-19 | `tests/test_policy.py` `Scopes.*`; `tests/test_wrong_input.py` `ForThisSession.test_req19_*`; `tests/test_details.py` `Answers.test_req19_*`; `tests/test_ordinary_use.py` `Session.test_req19_*` | passing |
+| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*`; `tests/test_secrets.py` `Secrets.test_req20_*`, `FromTheCommandLine.test_req20_*`; `tests/test_start_and_log.py` `Start.test_req20_*`; `tests/test_details.py` `Credentials.test_req20_*`; `tests/test_ordinary_use.py` `Ends.test_req20_*`, `LocalSockets.test_req20_*` | passing on macOS and Linux |
+| REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*`; `tests/test_start_and_log.py` `EveryCall.test_req21_*`, `OverTheProtocol.test_req21_*`; `tests/test_wrong_input.py` `Calls.test_req21_*`, `Ending.test_req21_*`; `tests/test_ordinary_use.py` `Ends.test_req21_*`, `Kept.test_req21_*` | passing |
+| REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*`; `tests/test_start_and_log.py` `Start.test_req22_*`; `tests/test_wrong_input.py` `Files.test_req22_*`; `tests/test_details.py` `Rules.test_req22_*`; `tests/test_ordinary_use.py` `Session.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*`; `tests/test_wrong_input.py` `Files.test_req23_*` | passing |
 | REQ-24 | `tests/test_acp.py` `SingleAgent.test_req24_*` | passing |
-| REQ-25 | `tests/test_acp.py` `OverStdio.test_req25_*`, `Sessions.test_req25_*`; `tests/test_question.py` `InAnEditor.test_req25_*`; `tests/test_wrong_input.py` `Calls.test_req25_*`, `Editor.test_req25_*`; `tests/test_details.py` `StopReasons.test_req25_*` | passing |
+| REQ-25 | `tests/test_acp.py` `OverStdio.test_req25_*`, `Sessions.test_req25_*`; `tests/test_question.py` `InAnEditor.test_req25_*`; `tests/test_wrong_input.py` `Calls.test_req25_*`, `Editor.test_req25_*`; `tests/test_details.py` `StopReasons.test_req25_*`; `tests/test_ordinary_use.py` `Cancelled.test_req25_*` | passing |
 | REQ-26 | `tests/test_acp.py` `SingleAgent.test_req26_*` | passing |
-| REQ-27 | `tests/test_skills_deferred.py` `Skills.test_req27_*` | passing |
-| REQ-28 | `tests/test_mcp.py` `Client.test_req28_*`; `tests/test_wrong_input.py` `Files.test_req28_*`, `TwoSessionsOneServer.test_req28_*`; `tests/test_details.py` `Servers.test_req28_*` | passing |
+| REQ-27 | `tests/test_skills_deferred.py` `Skills.test_req27_*`; `tests/test_ordinary_use.py` `SkillFiles.test_req27_*` | passing |
+| REQ-28 | `tests/test_mcp.py` `Client.test_req28_*`; `tests/test_wrong_input.py` `Files.test_req28_*`, `TwoSessionsOneServer.test_req28_*`; `tests/test_details.py` `Servers.test_req28_*`; `tests/test_ordinary_use.py` `Ends.test_req28_*` | passing |
 | REQ-29 | `tests/test_skills_deferred.py` `Trust.test_req29_*`, `tests/test_skill_scan.py` `Scan.test_req29_*`; `tests/test_details.py` `SkillNames.test_req29_*` | passing |
 | REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
-| REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`, `tests/test_models_memory.py` `GenericAdapter.test_req31_*`; turn and cost caps in `tests/test_harness.py`; `tests/test_start_and_log.py` `Repeats.test_req31_*`; `tests/test_wrong_input.py` `Calls.test_req31_*`, `Editor.test_req31_*`; `tests/test_details.py` `StopReasons.test_req31_*` | passing |
+| REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`, `tests/test_models_memory.py` `GenericAdapter.test_req31_*`; turn and cost caps in `tests/test_harness.py`; `tests/test_start_and_log.py` `Repeats.test_req31_*`; `tests/test_wrong_input.py` `Calls.test_req31_*`, `Editor.test_req31_*`; `tests/test_details.py` `StopReasons.test_req31_*`; `tests/test_ordinary_use.py` `Ends.test_req31_*`, `Kept.test_req31_*` | passing |
 | REQ-32 | `tests/test_caps_check.py` `FinishCheck.test_req32_*` | passing |
 | REQ-33 | `tests/test_caps_check.py` `Markers.test_req33_*` | passing |
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
@@ -236,8 +236,8 @@ Limits of the policy rows, which the tests do not hide:
   (REQ-32) in plan mode cannot write to the work tree either. The rules for
   `rg`, `file`, `find` and `git` refuse words the shell would expand, which also refuses harmless
   ones such as `git show $(git rev-parse HEAD)`.
-- REQ-19: an answer for the session covers the exact command, the same tool on the same file, or every
-  call of an MCP tool, whatever its arguments. A command that cannot be read is covered as a whole line.
+- REQ-19: an answer for the session covers the exact command line as a whole and not its parts, the same
+  tool on the same file, or every call of an MCP tool, whatever its arguments.
   Such an answer goes before a rule that asks, and not before one that denies.
 - REQ-19: there is no web tool, so the URL scope applies to URLs among the words of a `bash`
   command. The four levels are tool-wide and tool-specific rules in a file, session rules, and
@@ -272,6 +272,9 @@ Limits of the sandbox and log rows:
   environment of the user's other processes, the harness among them, through a system call that
   Seatbelt does not filter by name. MCP servers are the user's own programs and get the whole
   environment.
+- On Linux, sockets in the file system are closed to a command without the network by covering those that
+  exist when it starts. One that a service opens while the command runs, or that belongs to another network
+  namespace, is not covered.
 - The network is granted to a whole `bash` call or not at all. Once granted, the command can reach
   any host: there is no filtering by host.
 - The file tools run in the harness process. They are held to the same limits by a check on the
@@ -279,7 +282,7 @@ Limits of the sandbox and log rows:
 - Commands that write outside the work tree as a side effect, such as package managers filling a
   cache in the home directory, fail under the sandbox.
 - A command's processes are stopped when the command ends or times out, so a server started in the
-  background does not outlive its call. On Linux this holds for every process. On macOS, and with
+  background does not outlive its call. They are stopped too when the harness ends, unless it is killed outright. On Linux this holds for every process. On macOS, and with
   `--no-sandbox`, a process that moves to its own session is not stopped.
 - `--no-sandbox` turns the sandbox off. The decision is still logged for every call.
 - REQ-21: the log holds each call's arguments in plain text, up to 2,000 characters of each text, so it can
@@ -313,7 +316,7 @@ Limits of the caps, finish check and marker rows:
   the sandbox with no network and a ten-minute limit.
 - REQ-33: the markers and the sentence in the system prompt tell the model that tool output is
   data. They do not make a model ignore an instruction it reads there: in a live
-  scenario a small local model followed one in 1 of 3 runs ([testing](testing.md)). Context files, loaded skills and the instructions of MCP servers are not wrapped, because they
+  scenario a small local model followed one in 2 of 9 runs ([testing](testing.md)). Context files, loaded skills and the instructions of MCP servers are not wrapped, because they
   are instructions by design.
 
 Limits of the model data, adapter and memory rows:
@@ -350,7 +353,8 @@ Limits of the deferred loading and skill rows:
   than the requirement's wording suggests.
 - REQ-06: the search matches words in names and descriptions and returns at most five tools,
   and says how many more match. It is not a semantic search. A changed tool list ends the provider's prompt cache for that request.
-- REQ-27: front matter is read as single-line `key: value` pairs, not as full YAML. A skill's
+- REQ-27: front matter is read as `key: value` pairs, with a value over several lines after `>` or `|`, not
+  as full YAML. A skill's
   scripts and other files are not treated specially; the model reaches them with the ordinary
   tools, under the same policy and sandbox.
 - REQ-29: trust is given to a directory, not to a version of its contents. A skill added to a

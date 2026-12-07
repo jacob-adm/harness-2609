@@ -17,4 +17,4 @@ for k in range(n):
         m.complete=complete
         a=build_agent(m,w,mode="plan"); b=time.time()
         r=a.run("Read log0.txt to log7.txt with read_file, one at a time, and then list the code of every file.")
-        print(json.dumps({"run":k+1,"ok":r.status=="answered" and all(f"{i}{i}{i}" in r.text for i in range(8)),"status":r.status,"reason":r.reason[:80],"turns":r.turns,"compactions":a.compaction.count,"summaries":sums,"prompt_tokens":sizes,"s":round(time.time()-b)}),flush=True)
+        print(json.dumps({"run":k+1,"ok":r.status=="answered" and all(f"{i}{i}{i}" in r.text for i in range(8)),"status":r.status,"reason":r.reason[:80],"exercised":a.compaction.count>0,"turns":r.turns,"compactions":a.compaction.count,"summaries":sums,"prompt_tokens":sizes,"s":round(time.time()-b)}),flush=True)

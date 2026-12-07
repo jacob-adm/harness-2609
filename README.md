@@ -92,7 +92,7 @@ supported.
 
 The model can propose a durable fact with the `propose_memory` tool. A proposal waits in a review
 file and is not part of any session. `h2609 --memory-list` shows the proposals;
-`--memory-accept ID` appends one to the repository's `AGENTS.md`, and `--memory-reject ID`
+`--memory-accept ID` adds one to the repository's `AGENTS.md`, or to its `CLAUDE.md` if that is the only one, and `--memory-reject ID`
 discards it.
 
 ## Caps and the finish check
@@ -113,7 +113,7 @@ h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the 
 
 Output from tools is wrapped in `<untrusted-content>` markers before the model sees it, and a
 marker inside the output is neutralised. The markers do not stop a model from following instructions it
-reads: in one of three live runs a small local model did ([testing](docs/testing.md)).
+reads: in 2 of 9 live runs a small local model did ([testing](docs/testing.md)).
 
 ## Sandbox and log
 
@@ -173,12 +173,13 @@ match = ["./run-tests"]
 no_match = ["./run-tests --delete", "./deploy"]
 ```
 
-Where you are asked, you can allow a call for the session. That covers the exact command, the same tool on
-the same file, or, for an MCP tool, every call of that tool; the question says which.
+Where you are asked, you can allow a call for the session. That covers the exact command line as a whole,
+the same tool on the same file, or, for an MCP tool, every call of that tool; the question says which.
 
 A `bash` command is split into its simple commands before rules are matched, so quoted text is
 not mistaken for a command. A command the harness cannot read, such as a here-document or `eval`,
-is asked about in default mode and refused in the other two.
+is asked about in default mode and refused in the other two. Your own rules that deny are applied to it
+roughly, word by word, so one can also refuse a command that only contains the text.
 
 - [Requirements](docs/requirements.md): one requirement and acceptance test per recommendation,
   with every deviation stated.

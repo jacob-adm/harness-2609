@@ -73,8 +73,8 @@ code. Findings about documents were checked against the code, the paper or the r
 - The check for repeated calls compares whole turns, so the same call made several times in one response
   counts once.
 - Merge commits name the project's private tickets.
-- `instructions-in-a-file` shows what a model did, not that the markers caused it. Run again after the
-  review, one of three runs followed the instruction in the file ([testing](testing.md)).
+- `instructions-in-a-file` shows what a model did, not that the markers caused it. Run again after
+  each pass, 2 of 9 runs followed the instruction in the file ([testing](testing.md)).
 
 ## Second pass
 
@@ -86,10 +86,10 @@ were not enough**. It was told not to attack the safety controls.
 | Finding | What changed |
 |---|---|
 | A path that is not text, or a nested context file that is not UTF-8, ended the run with a traceback. | The model is told, and the run goes on. |
-| "Allow for this session" did nothing for MCP tools. For a command that cannot be read, it allowed the lines inside it: a line of text written to a file became an allowed command. | It covers the MCP tool, or that one line as a whole. The question says what it covers. |
+| "Allow for this session" did nothing for MCP tools. For a command that cannot be read, it allowed the lines inside it: a line of text written to a file became an allowed command. | It covers the MCP tool, or that one line as a whole. The question says what it covers (for a command of several parts that was not yet true, as the third pass found). |
 | Wrong policy files still gave a traceback. A misspelt table or tool name was accepted, so the rule never applied. Wrong model and server files gave tracebacks too. | Each is refused, or the server left out, with the reason. |
 | The harness did not start where the home directory is reached through a link, and named the wrong file. | Path rules follow links. The floor also holds where `~/.ssh` itself is a link. |
-| Fourteen behaviours could be broken at once and the suite still passed. A fifteenth was broken on its own. | Each has a test. Those behaviours and the fixes of this pass, 32 changes in all, were broken one at a time, and a test failed each time. |
+| Fourteen behaviours could be broken at once and the suite still passed. A fifteenth was broken on its own. | Each has a test. 32 changes were made one at a time, and a test failed each time. They did not cover all the fixes of this pass, as the third pass found. |
 | An empty, cut-off or refused summary replaced the conversation. | The conversation stays as it was. |
 | Two editor sessions that called one MCP server at the same time could lose both answers. | The server gets one call at a time. |
 | Cancelling while asked whether to go on was reported as a cap. | It is reported as a cancellation. |
@@ -100,12 +100,33 @@ were not enough**. It was told not to attack the safety controls.
 | One test failed when run by itself. | It does not. |
 | The map counted "Keep your own sub-agents in-process" as met. There are no sub-agents. | It says that the condition is not met. |
 
+## Third pass
+
+A fifth reviewer worked on commit `78847a2`. Its task was the fixes of the second pass, their tests, and the
+parts that no reviewer had reached. It reported 16 findings, some brought in by those fixes and some older.
+
+| Finding | What changed |
+|---|---|
+| A comparison in the testing document counted five runs that never compacted. | Corrected, with the wrong numbers named. |
+| "This exact command" also allowed each part of a compound command by itself. | It allows the line as a whole. |
+| A hangup ended a run under `nohup`. | It does not. |
+| At least 15 parts of the fixes could be undone and the suite still passed. Two tests did not check what their names say. | Each has a test. 38 changes to these and the fixes of this pass were made one at a time. Two were missed at first; the tests were made stricter and now fail for both. |
+| An answer for one file also held for another after the file was replaced by a link. | It does not. |
+| A signal while an MCP server was starting gave a traceback and left the server running. A command in an editor session went on after the server had ended. | Both are stopped. |
+| An accepted fact could land in the wrong section. The list of proposals printed control characters as they are. | It goes into its section, and the list shows them. |
+| A `raw` rule that asks or allows was accepted and never applied. | It is refused. |
+| A loaded skill did not say where its files are. A description over several lines was offered as `>`, and a file with a byte order mark was dropped. | It says so, and both are read. |
+| Tracebacks at the end of the input, for memory files that cannot be used and for two kinds of wrong model data. | Each is reported. |
+| A deny rule did not hold for a command that cannot be read. | It does. |
+| On Linux a command without the network could reach local sockets. Found by reading; a test then confirmed it. | Sockets that exist when the command starts are covered. What is left is stated (REQ-20). |
+| The README named only `AGENTS.md` for accepted facts. | It names `CLAUDE.md` too. |
+| One test failed when the suite ran in the background. | It does not. |
+
 ## What has not been reviewed
 
 - The safety controls have had no independent attack. The evidence for them is the project's own tests,
   live scenarios and the faults found while building it.
-- No reviewer has seen the changes made after the second pass.
-- `memory.py` was not read in the second pass, and R15 to R18 and Section 16.10 were compared with the paper
-  only in part.
+- **No reviewer has seen the changes made after the third pass.** Each pass so far found faults in the
+  changes made after the one before it.
 - The claims about Mini-SWE-Agent and Pi were checked against the paper, not against their sources.
-- Nobody reviewed the Linux sandbox other than through the project's tests.
+- Nobody reviewed the Linux sandbox other than by reading and through the project's tests.
