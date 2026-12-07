@@ -24,20 +24,37 @@ def load_models(*extra: pathlib.Path) -> dict:
             continue
         try:
             more = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-        except ValueError as error:
+        except (OSError, ValueError) as error:
             raise ModelError(f"{path}: not valid JSON: {error}") from error
+        if not isinstance(more, dict) or not isinstance(more.get("models", {}), dict):
+            raise ModelError(f'{path}: must be an object whose "models" is an object')
+        for model_id, info in more.get("models", {}).items():
+            check(info, f"{path}: model {model_id}")
         data["models"].update(more.get("models", {}))
         data["default"] = more.get("default", data["default"])
-    for model_id, info in data["models"].items():
-        missing = sorted(REQUIRED - set(info))
-        if missing:
-            raise ModelError(f"model {model_id}: missing {', '.join(missing)}")
-        if info.get("edit_match", "exact") not in EDIT_MATCH:
-            raise ModelError(f"model {model_id}: edit_match must be one of {', '.join(EDIT_MATCH)}")
-        buffer = info.get("compaction_buffer", 1)
-        if not isinstance(buffer, int) or not 0 < buffer < info["context_window"]:
-            raise ModelError(f"model {model_id}: compaction_buffer must be a number of tokens below context_window")
     return data
+
+
+def check(info, name: str) -> None:
+    """Raise ModelError, beginning with ``name``, for an entry that cannot be used."""
+    if not isinstance(info, dict):
+        raise ModelError(f"{name}: must be an object")
+    missing = sorted((REQUIRED | ({"base_url"} if info.get("provider") == "openai-compatible" else set())) - set(info))
+    if missing:
+        raise ModelError(f"{name}: missing {', '.join(missing)}")
+    for key in ("context_window", "max_tokens"):
+        if type(info[key]) is not int or info[key] <= 0:
+            raise ModelError(f"{name}: {key} must be a number of tokens")
+    for key in ("input_per_mtok", "output_per_mtok", "cache_write_multiplier", "cache_read_multiplier", "timeout"):
+        if type(info.get(key, 1)) not in (int, float) or info.get(key, 1) < 0:
+            raise ModelError(f"{name}: {key} must be a number")
+    if "base_url" in info and not str(info["base_url"]).startswith(("http://", "https://")):
+        raise ModelError(f"{name}: base_url must begin with http:// or https://")
+    if info.get("edit_match", "exact") not in EDIT_MATCH:
+        raise ModelError(f"{name}: edit_match must be one of {', '.join(EDIT_MATCH)}")
+    buffer = info.get("compaction_buffer", 1)
+    if not isinstance(buffer, int) or not 0 < buffer < info["context_window"]:
+        raise ModelError(f"{name}: compaction_buffer must be a number of tokens below context_window")
 
 
 def make_model(model_id: str | None = None, user_dir: pathlib.Path | None = None):

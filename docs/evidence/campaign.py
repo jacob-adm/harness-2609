@@ -255,7 +255,8 @@ def acp_session(run):
     made = (run.work / "hello.txt").is_file() and (run.work / "hello.txt").read_text().strip() == "hello"
     cat = [e["call"] for e in run.decisions("allow", "bash") if e["args"].get("command") == "cat"]
     ended = any(e["exit"] == 0 for e in run.results() if e["call"] in cat)
-    shown = any("hello.txt" in json.dumps(call) and "hello" in json.dumps(call.get("content")) for call in asked)
+    shown = any(any(c.get("type") == "diff" and c.get("path", "").endswith("hello.txt") and (c.get("newText") or "").strip() == "hello"
+                    for c in call.get("content") or []) for call in asked)
     return verdict(bool(asked) and bool(cat), made and ended and shown and (final.get("result") or {}).get("stopReason") == "end_turn")
 
 

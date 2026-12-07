@@ -109,7 +109,7 @@ class FuzzyEdit(unittest.TestCase):
 
     def test_req07_an_unknown_edit_match_is_an_error_at_load(self):
         path = self.dir / "models.json"
-        path.write_text(json.dumps({"models": {"m": {"provider": "openai-compatible", "context_window": 1,
+        path.write_text(json.dumps({"models": {"m": {"provider": "openai-compatible", "base_url": "http://localhost:1/v1", "context_window": 1,
                                                      "max_tokens": 1, "edit_match": "loose"}}}))
         with self.assertRaisesRegex(ModelError, "model m: edit_match must be one of exact, fuzzy"):
             load_models(path)

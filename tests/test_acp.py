@@ -189,7 +189,7 @@ class SingleAgent(Workdir):
         (user / "skills" / "s").mkdir(parents=True)
         self.addCleanup(__import__("shutil").rmtree, user)
         (user / "skills" / "s" / "SKILL.md").write_text("---\nname: s\ndescription: d\n---\nbody")
-        from test_skills_deferred import external
+        from tests.test_skills_deferred import external
         agent = build_agent(ScriptedModel([]), self.dir, user_dir=user, sandbox=False, external=external(20))
         self.assertEqual(set(agent.tools), self.OWN)
         for module in ("tools.py", "deferred.py", "skills.py", "memory.py", "mcp.py"):   # where tools are defined

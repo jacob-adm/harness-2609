@@ -18,7 +18,11 @@ def _label(path: pathlib.Path) -> str:
 
 
 def _render(path: pathlib.Path) -> str:
-    return f'{_label(path)}\n{path.read_text(encoding="utf-8")}\n</context>'
+    try:
+        body = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        body = f"(this file cannot be read: {error.strerror})"
+    return f"{_label(path)}\n{body}\n</context>"
 
 
 class ContextFiles:

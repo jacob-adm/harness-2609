@@ -8,6 +8,7 @@ import os
 import pathlib
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -42,7 +43,7 @@ def ask_at_terminal(tool: str, args: dict, tools: dict) -> str:
         return "no"
     change, shown = question.describe(tool, args, tools)
     print(f"\n{tool}: {question.difference(change) if change else shown}", file=sys.stderr)
-    reply = input("Allow? [y]es / [n]o / [a]lways this session: ").strip().lower()
+    reply = input(f"Allow? [y]es / [n]o / [a]lways this session ({question.scope(tool)}): ").strip().lower()
     return {"y": "yes", "yes": "yes", "a": "always", "always": "always"}.get(reply, "no")
 
 
@@ -57,6 +58,10 @@ def run_check(box: Sandbox, command: str, timeout: float = 600) -> tuple[bool, s
 
 def closing_line(log: ActionLog) -> str:
     return f"[action log: {log.path}; {log.seq} entries; final hash {log.last}]"
+
+
+def interrupted(*_) -> None:
+    raise KeyboardInterrupt
 
 
 def ask_to_continue() -> bool:
@@ -200,8 +205,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         build_policy(pathlib.Path.cwd(), args.mode, user_dir)   # a wrong rule stops the start, before anything runs
     except (PolicyError, ValueError) as error:
-        print(f"h2609: {user_dir / 'policy.toml'}: {error}", file=sys.stderr)
+        print(f"h2609: {error}", file=sys.stderr)
         return 2
+    for name in (signal.SIGTERM, signal.SIGHUP):   # end like Ctrl-C does: servers are closed, the hash is printed
+        signal.signal(name, interrupted)
     stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
 
     def new_log(suffix: str = "") -> ActionLog:
@@ -232,6 +239,8 @@ def main(argv: list[str] | None = None) -> int:
                                ask_continue=ask_continue if args.mode == "default" else None)
         try:
             AcpServer(make_agent).serve()
+        except KeyboardInterrupt:
+            return 130
         finally:
             for log in logs:
                 print(closing_line(log), file=sys.stderr)
@@ -247,6 +256,9 @@ def main(argv: list[str] | None = None) -> int:
                         ask_continue=ask_to_continue if args.mode == "default" and sys.stdin.isatty() else None)
     try:
         result = agent.run(args.task)
+    except KeyboardInterrupt:
+        print(f"[interrupted; {agent.turns} turns; cost {agent.cost:.4f}]\n{closing_line(log)}", file=sys.stderr)
+        return 130
     finally:
         for server in servers:
             server.close()

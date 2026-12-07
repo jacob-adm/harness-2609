@@ -67,7 +67,7 @@ deleting a mapped test fails the suite and names the row.
 | R11.3 | "the bypass flag frozen at module import so injected content cannot flip it at runtime" | REQ-23 | h2609/policy.py | test_policy.Floor.test_req23_mode_and_rules_cannot_be_reassigned, test_policy.Floor.test_req23_text_read_during_a_run_* |
 | R12.1 | "Stay single-agent until you can point to a concrete breadth-first exploration phase where parallel context isolation clearly beats serial search." | REQ-24 | h2609/tools.py | test_acp.SingleAgent.test_req24_* |
 | R13.1 | "Ship an ACP server" | REQ-25 | h2609/acp.py | test_acp.OverStdio.test_req25_*, test_acp.Sessions.test_req25_* |
-| R13.2 | "Keep your own sub-agents in-process." | REQ-24, REQ-26 | h2609/acp.py | test_acp.SingleAgent.* |
+| R13.2 | "Keep your own sub-agents in-process." | Condition not met: there are no sub-agents (REQ-24). | h2609/acp.py | test_acp.SingleAgent.* |
 | R13.3 | "For main-agent ↔ sub-agent coordination within your own runtime, do not adopt either" | REQ-26 | h2609/acp.py | test_acp.SingleAgent.test_req26_* |
 | R14.1 | "Use Skills for capability templates (workflows, domain knowledge, procedural recipes)" | REQ-27 | h2609/skills.py | test_skills_deferred.Skills.test_req27_* |
 | R14.2 | "MCP for external integrations (Slack, databases, internal APIs)" | REQ-28 | h2609/mcp.py | test_mcp.Client.test_req28_* |

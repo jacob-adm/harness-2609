@@ -4,10 +4,19 @@ from __future__ import annotations
 import difflib
 import json
 
+from .policy import FILE_TOOLS
+
 
 def visible(text: str) -> str:
     """The text with characters that a screen would hide or act on written as escapes."""
     return "".join(c if c.isprintable() or c in "\n\t" else c.encode("unicode_escape").decode() for c in text)
+
+
+def scope(tool: str) -> str:
+    """What the answer "for this session" covers."""
+    if tool == "bash":
+        return "this exact command"
+    return "this tool on this file" if tool in FILE_TOOLS else "every call of this tool"
 
 
 def describe(name: str, args: dict, tools: dict):

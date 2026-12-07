@@ -91,17 +91,21 @@ class Session:
         if change is not None:
             call["diff"] = [{"type": "diff", "path": str(change.path), "oldText": change.before, "newText": change.after}]
         answer = self.server.request("session/request_permission", {
-            "sessionId": self.id, "options": OPTIONS,
+            "sessionId": self.id,
+            "options": [OPTIONS[0], {**OPTIONS[1], "name": f"Allow {question.scope(tool)} for this session"}, OPTIONS[2]],
             "toolCall": {"toolCallId": call["id"], "title": call["title"], "rawInput": args, "status": "pending",
                          "content": call["diff"] if change is not None else [content(block(shown))]}})
         return self.chosen(answer)
 
     def ask_continue(self) -> bool:
         call = self.current_call or {"id": "unknown"}
-        return self.chosen(self.server.request("session/request_permission", {
+        answer = self.server.request("session/request_permission", {
             "sessionId": self.id, "options": [OPTIONS[0], OPTIONS[2]],
             "toolCall": {"toolCallId": call["id"],
-                         "title": "The model has made the same tool call three times in a row. Let it continue?"}})) == "yes"
+                         "title": "The model has made the same tool call three times in a row. Let it continue?"}})
+        if self.cancel.requested or ((answer or {}).get("outcome") or {}).get("outcome") == "cancelled":
+            raise StopRun("cancelled")
+        return self.chosen(answer) == "yes"
 
     @staticmethod
     def chosen(answer: dict | None) -> str:

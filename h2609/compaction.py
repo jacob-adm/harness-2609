@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from .provider import text
+from .provider import MalformedResponse, text
 
 DEFAULT_BUFFER = 16_000
 SUMMARY_MARK = "[Summary of the earlier conversation]\n"
@@ -59,7 +59,10 @@ class Compaction:
             self.compact(agent)
 
     def compact(self, agent) -> bool:
-        """Replace the middle of the conversation with a merged summary. False if nothing to merge."""
+        """Replace the middle of the conversation with a merged summary.
+
+        False, with the conversation as it was, if there is nothing to merge or no whole summary came back.
+        """
         messages = agent.messages
         start = max(1, len(messages) - self.keep_tail)
         # A tool result must stay with the call before it: begin the tail at an assistant message.
@@ -76,8 +79,13 @@ class Compaction:
         if has_previous:
             request += PREVIOUS_MARK + messages[1]["content"][0]["text"][len(SUMMARY_MARK):] + "\n\n"
         request += "[Transcript since then]\n" + _transcript(middle)
-        reply = agent.model.complete(SUMMARY_SYSTEM, [{"role": "user", "content": [text(request)]}], [])
+        try:
+            reply = agent.model.complete(SUMMARY_SYSTEM, [{"role": "user", "content": [text(request)]}], [])
+        except MalformedResponse:
+            return False
         agent.cost += reply.cost
+        if reply.stop_reason in ("max_tokens", "model_context_window_exceeded", "refusal") or not reply.text.strip():
+            return False
         tail = [m if m["role"] == "user" else
                 {"role": m["role"], "content": [b for b in m["content"] if b.get("type") not in THINKING]}
                 for m in messages[start:]]

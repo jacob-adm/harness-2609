@@ -20,6 +20,8 @@ MODES = ("plan", "default", "bypass")
 EFFECTS = ("allow", "ask", "deny")
 WRITE_TOOLS = ("write_file", "search_replace")
 FILE_TOOLS = ("read_file", *WRITE_TOOLS)
+TOOLS = ("*", "bash", *FILE_TOOLS, "tool_search", "load_skill", "propose_memory")   # and mcp__<server>__<tool>
+TEXT, FLAGS = ("id", "tool", "effect", "reason", "command", "url", "path", "raw"), ("floor", "read_only", "network", "sandbox")
 DEFAULT_POLICY = pathlib.Path(__file__).parent / "default_policy.toml"
 
 
@@ -33,6 +35,15 @@ class Unit:
     words: tuple[str, ...] | None = None
     raw: str | None = None
     path: str | None = None
+
+
+def spellings(pattern: str) -> set[str]:
+    """A path pattern as written, and with the links in its fixed part followed, as they are in a unit's path."""
+    pattern = os.path.expanduser(pattern)
+    parts = pattern.split("/")
+    fixed = next((n for n, part in enumerate(parts) if glob.has_magic(part)), len(parts))
+    followed = glob.escape(os.path.realpath("/".join(parts[:fixed]) or "/"))
+    return {pattern, "/".join([followed.rstrip("/"), *parts[fixed:]])}
 
 
 @dataclass(frozen=True)
@@ -59,7 +70,7 @@ class Rule:
         if self.url is not None:
             return unit.words is not None and any(self.url.search(u) for u in shellsplit.urls(unit.words))
         if self.path is not None:
-            return unit.path is not None and fnmatch.fnmatchcase(unit.path, os.path.expanduser(self.path))
+            return unit.path is not None and any(fnmatch.fnmatchcase(unit.path, p) for p in spellings(self.path))
         if self.raw is not None:
             return unit.raw is not None and bool(self.raw.search(unit.raw))
         return unit.raw is None    # a rule with no pattern covers every command or path of its tool
@@ -101,10 +112,18 @@ def _compile(table: dict, source: str) -> Rule:
     known = {"id", "tool", "effect", "floor", "read_only", "network", "sandbox", "command", "url", "path", "raw",
              "reason", "match", "no_match"}
     rule_id = table.get("id")
-    if not rule_id:
-        raise PolicyError(f"{source}: a rule has no id")
+    if not rule_id or not isinstance(rule_id, str):
+        raise PolicyError(f"{source}: a rule has no id, or one that is not text")
     if set(table) - known:
         raise PolicyError(f"{source}: rule {rule_id}: unknown field {sorted(set(table) - known)[0]}")
+    for names, kind, wanted in ((TEXT, str, "text"), (FLAGS, bool, "true or false"), (("match", "no_match"), list, "a list")):
+        for name in names:
+            if name in table and not isinstance(table[name], kind):
+                raise PolicyError(f"{source}: rule {rule_id}: {name} must be {wanted}")
+    if not all(isinstance(example, str) for name in ("match", "no_match") for example in table.get(name, [])):
+        raise PolicyError(f"{source}: rule {rule_id}: match and no_match must be lists of text")
+    if table.get("tool", "*") not in TOOLS and not table["tool"].startswith("mcp__"):
+        raise PolicyError(f"{source}: rule {rule_id}: there is no tool named {table['tool']}")
     effect = table.get("effect", "deny")
     if effect not in EFFECTS:
         raise PolicyError(f"{source}: rule {rule_id}: effect must be one of {EFFECTS}")
@@ -146,13 +165,18 @@ def load_rules(*paths: pathlib.Path) -> tuple[Rule, ...]:
     for path in paths:
         try:
             data = tomllib.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as error:
+        except (OSError, ValueError) as error:
             raise PolicyError(f"{path}: {error}") from error
-        rules += [_compile(table, str(path)) for table in data.get("rule", [])]
-    ids = [r.id for r in rules]
-    for rule_id in ids:
-        if ids.count(rule_id) > 1:
-            raise PolicyError(f"rule id {rule_id} is used more than once")
+        tables = data.get("rule", [])
+        if set(data) - {"rule"}:
+            raise PolicyError(f"{path}: unknown name {sorted(set(data) - {'rule'})[0]}; each rule begins with [[rule]]")
+        if not isinstance(tables, list) or not all(isinstance(table, dict) for table in tables):
+            raise PolicyError(f"{path}: each rule begins with [[rule]]")
+        for table in tables:
+            rule = _compile(table, str(path))
+            if any(rule.id == other.id for other in rules):
+                raise PolicyError(f"{path}: rule id {rule.id} is used more than once")
+            rules.append(rule)
     return tuple(rules)
 
 
@@ -201,8 +225,16 @@ class Policy:
         for rule in self.floor:
             if any(rule.matches(tool, u) for u in units):
                 return Decision("deny", rule.id, rule.reason)
+        rules = [r for r in (*self._session, *self._rules) if not r.floor]
+        if self._mode != "bypass":
+            for rule in rules:
+                if rule.raw is not None and rule.effect == "deny" and rule.matches(tool, units[0]):
+                    return Decision("deny", rule.id, rule.reason)
         if unreadable:
             if self._mode == "default":
+                for rule in self._session:   # this very line was allowed for the session
+                    if rule.raw is not None and rule.effect == "allow" and rule.matches(tool, units[0]):
+                        return Decision("allow", rule.id, rule.reason)
                 return Decision("ask", "unreadable-command", f"the command cannot be read: {unreadable}")
             return Decision("deny", "unreadable-command",
                             f"the command cannot be read, so it cannot be checked: {unreadable}")
@@ -210,10 +242,6 @@ class Policy:
             return Decision("allow", "bypass-mode")
         if self._mode == "plan" and tool in WRITE_TOOLS:
             return Decision("deny", "plan-mode", "plan mode makes no changes")
-        rules = [r for r in (*self._session, *self._rules) if not r.floor]
-        for rule in rules:
-            if rule.raw is not None and rule.effect == "deny" and rule.matches(tool, units[0]):
-                return Decision("deny", rule.id, rule.reason)
         judged = [u for u in units[1:] if not self._changes_nothing(u)] if tool == "bash" else units
         verdicts = [self._judge(tool, unit, rules) for unit in judged]
         for effect in ("deny", "ask"):
@@ -231,11 +259,24 @@ class Policy:
         hits = [r for r in rules if r.raw is None and r.matches(tool, unit)]
         if self._mode == "plan":
             hits = [r for r in hits if r.effect != "allow" or r.read_only]
-        for effect in ("deny", "ask", "allow"):
-            for rule in hits:
-                if rule.effect == effect:
-                    return Decision(effect, rule.id, rule.reason)
+        answered = [r for r in hits if r.level == "session" and r.effect == "allow"]
+        for group in ([r for r in hits if r.effect == "deny"], answered,   # the person has been asked already
+                      [r for r in hits if r.effect == "ask"], hits):
+            for rule in group:
+                return Decision(rule.effect, rule.id, rule.reason)
         return Decision("ask", "no-rule", "no rule allows this")
+
+    def _remember(self, tool: str, args: dict) -> None:
+        """Allow for the session: these commands, this line if it cannot be read, this file, or this tool."""
+        units, unreadable = units_for(tool, args, self._workdir)
+        for unit in units[:1] if unreadable or tool != "bash" else units[1:]:
+            if unit.words is not None:
+                scope = {"command": re.compile(r"\A" + re.escape(shellsplit.text_of(unit.words)) + r"\Z")}
+            elif unit.raw is not None:
+                scope = {"raw": re.compile(r"\A" + re.escape(unit.raw) + r"\Z")}
+            else:
+                scope = {"path": glob.escape(unit.path)} if unit.path is not None else {}
+            self.add_session_rule(Rule(id=f"session-{len(self._session) + 1}", tool=tool, effect="allow", **scope))
 
     def check(self, tool: str, args: dict) -> Decision:
         """Decide, and settle an 'ask' with the person at the keyboard when there is one."""
@@ -246,13 +287,7 @@ class Policy:
             return Decision("deny", decision.rule, "no rule allows this and nobody can be asked")
         answer = self._ask(tool, args)
         if answer == "always":
-            for unit in units_for(tool, args, self._workdir)[0]:
-                name = f"session-{len(self._session) + 1}"
-                if unit.words is not None:
-                    exact = re.compile("^" + re.escape(shellsplit.text_of(unit.words)) + "$")
-                    self.add_session_rule(Rule(id=name, tool=tool, effect="allow", command=exact))
-                elif unit.path is not None:
-                    self.add_session_rule(Rule(id=name, tool=tool, effect="allow", path=glob.escape(unit.path)))
+            self._remember(tool, args)
         if answer in ("yes", "always"):
             return Decision("allow", "interactive-answer")
         return Decision("deny", "interactive-answer", "the user said no")

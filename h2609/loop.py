@@ -71,8 +71,12 @@ class Agent:
     def run(self, task: str, keep: bool = False) -> Result:
         """Run one task. With ``keep``, the task continues the conversation already held."""
         self.task = {"role": "user", "content": [text(task)]}
-        self.messages = [*self.messages, self.task] if keep else [self.task]
+        held = self.messages if keep else []
+        if held and any(b.get("type") == "tool_use" for b in held[-1]["content"]):
+            held = held[:-1]   # calls that never got a result: providers reject the conversation
+        self.messages = [*held, self.task]
         self.turns = self.malformed_streak = self.repeat_streak = 0
+        self.cost = 0.0
         self._last_calls = ""
         for policy in self.policies:   # caps count per task
             if hasattr(policy, "new_task"):
@@ -131,7 +135,7 @@ class Agent:
         except StopRun as stop:
             return self._result("stopped", reason=str(stop))
         except ContextOverflow:
-            return self._result("error", reason="the conversation does not fit the context window after compaction")
+            return self._result("error", reason="the conversation does not fit the context window and cannot be made smaller")
         except ProviderError as error:
             return self._result("error", reason=str(error))
 
@@ -190,7 +194,7 @@ class Agent:
                 output, failed = tool.run(**args), False
             except Exception as error:  # the model is told what went wrong and can try again
                 output, failed = f"ERROR: {type(error).__name__}: {error}", True
-            content = truncate(str(output))
+            content = truncate(str(output)).encode("utf-8", "replace").decode()   # providers reject half a character
             if self.log is not None and started:
                 # outcome: the tool ran or raised. exit: what the command itself returned.
                 extra = {"exit": exit_status(content)} if call["name"] == "bash" and not failed else {}
@@ -204,7 +208,9 @@ class Agent:
             if failed:
                 block["is_error"] = True
             blocks.append(block)
-            if self.context is not None and tool is not None and tool.path_arg and isinstance(args, dict) \
-                    and args.get(tool.path_arg):
-                surfaced += self.context.touched(args[tool.path_arg])
+            if self.context is not None and started and tool.path_arg and args.get(tool.path_arg):
+                try:
+                    surfaced += self.context.touched(args[tool.path_arg])
+                except (OSError, ValueError):
+                    pass   # it cannot be opened; the tool has said so
         return blocks + [text(part) for part in surfaced]
