@@ -134,6 +134,18 @@ class Client(Workdir):
         self.assertIn("cannot start", warnings[0])
         self.assertIn("stopped before answering initialize", warnings[1])
 
+    def test_req28_a_server_killed_during_a_run_is_an_error_the_model_sees(self):
+        servers, tools = self.connect(1)
+        call = lambda number: Response([tool_use(f"c{number}", "mcp__demo__echo_00", text=f"call {number}")], "tool_use")
+        model = ScriptedModel([call(1), call(2), call(3), answer()])
+        agent = build_agent(model, self.dir, mode="bypass", sandbox=False, external=tools, servers=servers)
+        agent.observer = lambda event, details: (servers[0].process.kill(), servers[0].process.wait()) \
+            if event == "tool_result" and not details["failed"] else None
+        self.assertEqual(agent.run("task").status, "answered")
+        results = [model.requests[i]["messages"][-1]["content"][0] for i in (1, 2, 3)]
+        self.assertEqual([bool(r.get("is_error")) for r in results], [False, True, True])
+        self.assertRegex(results[2]["content"], "demo: the server (is not running|stopped before answering)")
+
     def test_req28_a_server_that_does_not_answer_times_out(self):
         hang = [sys.executable, "-c", "import time; time.sleep(30)"]
         with self.assertRaisesRegex(mcp.McpError, "no answer to initialize in 0.5 seconds"):
