@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import sys
 import threading
 import uuid
 
+from . import question
 from .policies import StopRun
 
 VERSION = 1
@@ -28,6 +30,17 @@ OPTIONS = [{"optionId": "yes", "name": "Allow", "kind": "allow_once"},
            {"optionId": "always", "name": "Allow for this session", "kind": "allow_always"},
            {"optionId": "no", "name": "Reject", "kind": "reject_once"}]
 SHOWN = 4000
+TITLE = 200
+
+
+def content(text: str) -> dict:
+    return {"type": "content", "content": {"type": "text", "text": text}}
+
+
+def block(text: str) -> str:
+    """The text as a Markdown code block that nothing inside it can close."""
+    fence = "`" * max(3, 1 + max(map(len, re.findall("`+", text)), default=0))
+    return f"{fence}\n{text}\n{fence}"
 
 
 class Cancel:
@@ -60,21 +73,27 @@ class Session:
         elif event == "tool_call":
             shown = details["args"].get("command") or details["args"].get("path") or "" \
                 if isinstance(details["args"], dict) else ""
-            title = f"{details['name']}: {shown}"[:200] if shown else details["name"]
+            title = question.visible(f"{details['name']}: {shown}" if shown else details["name"])
+            title = title if len(title) <= TITLE else title[:TITLE] + " …"
             self.current_call = {**details, "title": title}
             self.update(sessionUpdate="tool_call", toolCallId=details["id"], status="pending", title=title,
                         kind=KINDS.get(details["name"], "other"), rawInput=details["args"])
         elif event == "tool_result":
+            made = [] if details["failed"] else (self.current_call or {}).get("diff", [])
             self.update(sessionUpdate="tool_call_update", toolCallId=details["id"],
                         status="failed" if details["failed"] else "completed",
-                        content=[{"type": "content", "content": {"type": "text", "text": details["output"][:SHOWN]}}])
+                        content=[*made, content(details["output"][:SHOWN])])
 
     def ask(self, tool: str, args: dict) -> str:
         """The policy has no rule for this call: ask the client. No answer, or a cancelled one, is a no."""
         call = self.current_call or {"id": "unknown", "title": tool}
+        change, shown = question.describe(tool, args, self.agent.tools)
+        if change is not None:
+            call["diff"] = [{"type": "diff", "path": str(change.path), "oldText": change.before, "newText": change.after}]
         answer = self.server.request("session/request_permission", {
             "sessionId": self.id, "options": OPTIONS,
-            "toolCall": {"toolCallId": call["id"], "title": call["title"], "rawInput": args, "status": "pending"}})
+            "toolCall": {"toolCallId": call["id"], "title": call["title"], "rawInput": args, "status": "pending",
+                         "content": call["diff"] if change is not None else [content(block(shown))]}})
         outcome = (answer or {}).get("outcome") or {}
         chosen = outcome.get("optionId") if outcome.get("outcome") == "selected" else None
         return chosen if chosen in ("yes", "always") else "no"

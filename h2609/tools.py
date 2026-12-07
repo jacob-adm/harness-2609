@@ -24,6 +24,15 @@ def truncate(value: str, limit: int = OUTPUT_LIMIT) -> str:
     return value if len(value) <= limit else value[:limit] + "\n...[truncated]"
 
 
+@dataclass(frozen=True)
+class Change:
+    """One file before and after an edit. ``before`` is None for a new file."""
+    path: pathlib.Path
+    before: str | None
+    after: str
+    note: str = "OK"
+
+
 @dataclass
 class Tool:
     name: str
@@ -34,6 +43,7 @@ class Tool:
     path_arg: str | None = None
     trusted_output: bool = False   # output is the harness's or the user's own text, not outside data
     input_schema: dict | None = None   # a full schema from outside, used in place of properties
+    preview: Callable[..., Change] | None = None   # what a call would change, for the person who is asked
 
     @property
     def schema(self) -> dict:
@@ -82,6 +92,16 @@ def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None,
         chosen = lines[offset:offset + limit]
         return truncate("\n".join(f"{offset + i + 1:4}: {line}" for i, line in enumerate(chosen)))
 
+    def regular(path: str) -> pathlib.Path:
+        target = resolve(path).resolve()
+        if target.exists() and not target.is_file():   # reading a pipe or a device may never end
+            raise ValueError(f"{path} is not a regular file")
+        return target
+
+    def overwritten(path: str, content: str) -> Change:
+        target = regular(path)
+        return Change(target, endings.read(target) if target.exists() else None, content)
+
     def write_file(path: str, content: str) -> str:
         target = resolve(path)
         if sandbox is not None:
@@ -90,8 +110,8 @@ def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None,
         target.write_text(content, encoding="utf-8")
         return f"wrote {len(content)} characters"
 
-    def search_replace(path: str, search: str, replace: str) -> str:
-        target = resolve(path)
+    def edited(path: str, search: str, replace: str) -> Change:
+        target = regular(path)
         if sandbox is not None:
             sandbox.check_read(target)
             sandbox.check_write(target)
@@ -100,12 +120,16 @@ def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None,
         count = before.count(search)
         if count == 0 and edit_match == "fuzzy":
             after, ignored = fuzzy.replace(before, search, replace)
-            endings.write(target, raw, after)
-            return f"OK (no exact match; matched one place ignoring {ignored})"
+            return Change(target, raw, endings.restore(raw, after),
+                          f"OK (no exact match; matched one place ignoring {ignored})")
         if count != 1:
             raise ValueError(f"search string occurs {count} times; it must occur exactly once")
-        endings.write(target, raw, before.replace(search, replace, 1))
-        return "OK"
+        return Change(target, raw, endings.restore(raw, before.replace(search, replace, 1)))
+
+    def search_replace(path: str, search: str, replace: str) -> str:
+        change = edited(path, search, replace)
+        change.path.write_bytes(change.after.encode("utf-8"))
+        return change.note
 
     string = {"type": "string"}
     tools = [
@@ -116,10 +140,11 @@ def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None,
              {"path": string, "offset": {"type": "integer"}, "limit": {"type": "integer"}},
              ["path"], read_file, "path"),
         Tool("write_file", "Create or overwrite a file with the given content.",
-             {"path": string, "content": string}, ["path", "content"], write_file, "path"),
+             {"path": string, "content": string}, ["path", "content"], write_file, "path",
+             preview=overwritten),
         Tool("search_replace", "Replace one exact substring of a file. The search string must "
              "occur exactly once in the file; otherwise nothing changes and the count is reported.",
              {"path": string, "search": string, "replace": string},
-             ["path", "search", "replace"], search_replace, "path"),
+             ["path", "search", "replace"], search_replace, "path", preview=edited),
     ]
     return {t.name: t for t in tools}
