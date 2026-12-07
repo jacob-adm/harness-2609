@@ -7,6 +7,7 @@ import hashlib
 import json
 import pathlib
 import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -95,6 +96,28 @@ class RealSandbox(Dirs):
         target = self.outside / "unconfined.txt"
         Sandbox(self.work, self.tmp, enabled=False).run(f"echo x > {target}")
         self.assertTrue(target.exists())
+
+
+class StandardInput(unittest.TestCase):
+    """A command must not read what was sent to the harness: with --acp that is the protocol."""
+
+    def left_after(self, make_tool):
+        script = ("import sys, tempfile\nfrom h2609.sandbox import Sandbox\nfrom h2609.tools import builtin_tools\n"
+                  "work, tmp = tempfile.mkdtemp(), tempfile.mkdtemp()\n"
+                  f"shown = {make_tool}['bash'].run(command='cat')\n"
+                  "print(repr((shown, sys.stdin.read())))\n")
+        done = subprocess.run([sys.executable, "-c", script], input="for the harness\n", capture_output=True,
+                              text=True, timeout=60, cwd=pathlib.Path(__file__).parent.parent)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def test_req20_a_command_reads_nothing_from_the_harness_standard_input(self):
+        tools = ["builtin_tools(work)", "builtin_tools(work, Sandbox(work, tmp, enabled=False))"]
+        if HAS_SANDBOX:
+            tools.append("builtin_tools(work, Sandbox(work, tmp))")
+        for make_tool in tools:
+            with self.subTest(tools=make_tool):
+                self.assertEqual(self.left_after(make_tool), repr(("exit=0\nstdout:\n\nstderr:\n", "for the harness\n")))
 
 
 class FileToolLimits(Dirs):
