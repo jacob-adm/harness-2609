@@ -32,13 +32,16 @@ def offer(tools: dict[str, Tool], external: dict[str, Tool]) -> dict[str, Tool]:
         every = [name for _, name in scored
                  if words and all(w in (held[name].name + " " + held[name].description).lower() for w in words)]
         # Tools that match every word; if none does, tools that match any word.
-        found = [held[name] for name in (every or [name for score, name in scored if score < 0])][:RESULTS]
+        matches = [held[name] for name in (every or [name for score, name in scored if score < 0])]
+        found = matches[:RESULTS]
         if not found:
             return f"no tool matches {query!r}. {len(held)} tools are available to search."
         for tool in found:
             tools[tool.name] = tool
         return ("These tools can be called from your next turn on:\n"
-                + "\n".join(json.dumps(t.schema, sort_keys=True) for t in found))
+                + "\n".join(json.dumps(t.schema, sort_keys=True) for t in found)
+                + (f"\n{len(matches) - len(found)} more tools match and are not shown. Search again with more "
+                   "specific words to find them." if len(matches) > len(found) else ""))
 
     tools["tool_search"] = Tool(
         "tool_search",
