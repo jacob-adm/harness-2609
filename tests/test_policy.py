@@ -273,6 +273,10 @@ class PolicyFile(unittest.TestCase):
                 load_rules(self.write(f"[[rule]]\nid = 'x'\nsandbox = true\n{fields}\n"))
 
 
+    def test_req22_a_line_of_several_commands_names_every_rule_that_allowed_a_part(self):
+        decision = bash(Policy(RULES, sandboxed=True), "cat a.py; pytest -q | tail -5; git status")
+        self.assertEqual((decision.effect, decision.rule), ("allow", "read-only-commands, test-pytest, read-only-git"))
+
     def test_req22_harmless_additions_do_not_change_the_decision(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = pathlib.Path(tmp) / "work"
