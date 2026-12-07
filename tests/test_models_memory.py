@@ -1,6 +1,7 @@
 """Acceptance tests for model data (REQ-03), the two adapters (REQ-04) and reviewed memory (REQ-12)."""
 import http.server
 import importlib.util
+import io
 import json
 import pathlib
 import sys
@@ -346,6 +347,15 @@ class ExitCode(Workdir):
         self.assertEqual(self.run_main(answers, "--check", "false"), 2)
         self.assertEqual(self.run_main(answers, "--check", "true"), 0)
         self.assertEqual(self.run_main(answers), 0)
+
+    def test_req18_with_no_terminal_the_log_does_not_say_that_a_person_refused(self):
+        script = [Response([{"type": "tool_use", "id": "w", "name": "bash", "input": {"command": "touch x"}}], "tool_use"),
+                  Response([text("done")])]
+        with mock.patch("sys.stdin", io.StringIO("")):
+            self.assertEqual(self.run_main(script, "--mode", "default"), 0)
+        log = next((self.user.parent / "home").rglob("*.jsonl")).read_text()
+        self.assertIn("nobody can be asked", log)
+        self.assertNotIn("the user said no", log)
 
 
 if __name__ == "__main__":

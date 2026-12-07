@@ -92,6 +92,33 @@ class RealSandbox(Dirs):
         self.assertEqual(entries[0]["args"]["command"], f"echo x > {target}")
         self.assertTrue(verify(log.path)[0])
 
+    def unattended(self, command, **options):
+        """One command in default mode with nobody to ask: what the model was told, and the log's decision."""
+        log = ActionLog(self.outside / f"{len(list(self.outside.iterdir()))}.jsonl")
+        model = ScriptedModel([Response([tool_use("t", "bash", command=command)], "tool_use"), Response([text("done")])])
+        build_agent(model, self.work, mode="default", ask=None, log=log, **options).run("task")
+        decision = next(e for e in map(json.loads, log.path.read_text().splitlines()) if e["kind"] == "decision")
+        return model.requests[1]["messages"][-1]["content"][0]["content"], (decision["effect"], decision["rule"])
+
+    def test_req22_an_unattended_run_can_run_the_tests_in_the_sandbox_and_nothing_else(self):
+        outside = self.outside / "written.txt"
+        (self.work / "test_a.py").write_text(
+            "import pathlib, unittest\nclass A(unittest.TestCase):\n"
+            "    def test_inside(self):\n        pathlib.Path('inside.txt').write_text('x')\n"
+            f"    def test_outside(self):\n        pathlib.Path({str(outside)!r}).write_text('x')\n")
+        tests = "python3 -m unittest 2>&1 | tail -20"
+        shown, decision = self.unattended(tests)
+        self.assertEqual(decision, ("allow", "test-unittest"))
+        self.assertIn("Ran 2 tests", shown)
+        self.assertIn("errors=1", shown)   # the write outside the work tree
+        self.assertTrue((self.work / "inside.txt").exists())
+        self.assertFalse(outside.exists())
+
+        shown, decision = self.unattended("python3 test_a.py")
+        self.assertEqual(decision, ("deny", "no-rule"))
+        self.assertIn("nobody can be asked", shown)
+        self.assertEqual(self.unattended(tests, sandbox=False)[1], ("deny", "no-rule"))
+
     def test_with_the_sandbox_turned_off_the_same_write_succeeds(self):
         target = self.outside / "unconfined.txt"
         Sandbox(self.work, self.tmp, enabled=False).run(f"echo x > {target}")

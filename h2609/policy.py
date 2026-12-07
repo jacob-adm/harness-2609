@@ -43,6 +43,7 @@ class Rule:
     floor: bool = False        # in force in every mode, bypass included
     read_only: bool = False    # an allow rule that may also be used in plan mode
     network: bool = False      # a command this rule matches may use the network
+    sandbox: bool = False      # an allow rule used only when commands run in the sandbox
     command: re.Pattern | None = None   # searched in one simple command (shellsplit.text_of)
     url: re.Pattern | None = None       # searched in each URL among a simple command's words
     path: str | None = None             # glob matched against the absolute path of a file tool
@@ -97,7 +98,7 @@ def units_for(tool: str, args: dict, workdir: pathlib.Path) -> tuple[list[Unit],
 
 
 def _compile(table: dict, source: str) -> Rule:
-    known = {"id", "tool", "effect", "floor", "read_only", "network", "command", "url", "path", "raw",
+    known = {"id", "tool", "effect", "floor", "read_only", "network", "sandbox", "command", "url", "path", "raw",
              "reason", "match", "no_match"}
     rule_id = table.get("id")
     if not rule_id:
@@ -114,7 +115,10 @@ def _compile(table: dict, source: str) -> Rule:
         raise PolicyError(f"{source}: rule {rule_id}: a floor rule must deny")
     if table.get("network") and (effect != "allow" or not ({"command", "url"} & set(table))):
         raise PolicyError(f"{source}: rule {rule_id}: network needs an allow rule with a command or url pattern")
-    fields = {k: table[k] for k in ("tool", "effect", "floor", "read_only", "network", "reason") if k in table}
+    if table.get("sandbox") and (effect != "allow" or table.get("tool") != "bash"):
+        raise PolicyError(f"{source}: rule {rule_id}: sandbox needs an allow rule for bash")
+    fields = {k: table[k] for k in ("tool", "effect", "floor", "read_only", "network", "sandbox", "reason")
+              if k in table}
     for scope in scopes:
         try:
             fields[scope] = table[scope] if scope == "path" else re.compile(table[scope])
@@ -158,10 +162,11 @@ class Policy:
     __slots__ = ("_mode", "_rules", "_session", "_ask", "_workdir")
 
     def __init__(self, rules: tuple[Rule, ...], mode: str = "default",
-                 ask: Callable[[str, dict], str] | None = None, workdir: pathlib.Path | str = "."):
+                 ask: Callable[[str, dict], str] | None = None, workdir: pathlib.Path | str = ".",
+                 sandboxed: bool = False):
         if mode not in MODES:
             raise PolicyError(f"mode must be one of {MODES}")
-        for name, value in (("_mode", mode), ("_rules", tuple(rules)), ("_session", []),
+        for name, value in (("_mode", mode), ("_rules", tuple(r for r in rules if sandboxed or not r.sandbox)), ("_session", []),
                             ("_ask", ask), ("_workdir", pathlib.Path(workdir))):
             object.__setattr__(self, name, value)
 

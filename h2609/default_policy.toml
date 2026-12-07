@@ -160,3 +160,70 @@ command = '^git(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(-C\s\S+\s)?(status|diff
 reason = "git commands that only report"
 match = ["git status", "git diff HEAD~1", "git log --oneline -5", "git -C sub status"]
 no_match = ["git commit -m x", "git push", "git checkout main", "git branch -D old", "git diff --output=x.patch", "git log > log.txt", "git diff ${X---output=x}", "git diff {--output=x,--stat}"]
+
+# ---- Test commands: allowed only when commands run in the sandbox --------------------
+#
+# A test command runs the project's own code. The sandbox confines it, not the rule: writes stay
+# in the work tree and there is no network. Each rule lists the options it accepts, because others
+# delete files (pytest --basetemp), write them (--junitxml) or run programs (go test -exec,
+# make VAR=...). Words the shell would expand are not accepted.
+
+[[rule]]
+id = "test-unittest"
+tool = "bash"
+effect = "allow"
+sandbox = true
+command = '^(?!.*__SUBSTITUTION__)(\.?venv/bin/)?python3?(\.\d+)? -m unittest( -[vqfbc]| --(verbose|quiet|failfast|buffer|locals)| -[kspt] (?!-)[^\s<>${}]+\$?| (?!-)[^\s<>${}]+\$?)*( 2 >& 1)?$'
+reason = "runs Python's unittest"
+match = ["python3 -m unittest", "python -m unittest -v tests.test_a", "python3 -m unittest discover -s tests 2>&1", ".venv/bin/python -m unittest -k 'a b'"]
+no_match = ["python3 run.py", "python3 -c 'import unittest'", "python3 -m unittest $(cat x)", "python3 -m unittest > out.txt", "/tmp/python3 -m unittest"]
+
+[[rule]]
+id = "test-pytest"
+tool = "bash"
+effect = "allow"
+sandbox = true
+command = '^(?!.*__SUBSTITUTION__)(\.?venv/bin/)?(python3?(\.\d+)? -m )?pytest( -[vqxsl]+| --(verbose|quiet|exitfirst|lf|ff|no-header|co|collect-only)| --maxfail[= ]\d+| --durations[= ]\d+| --tb[= ]\w+| -r\w+| -[km] (?!-)[^\s<>${}]+\$?| (?!-)[^\s<>${}]+\$?)*( 2 >& 1)?$'
+reason = "runs pytest"
+match = ["pytest", "pytest -xvs tests/test_a.py::test_b", "python3 -m pytest -q --tb=short 2>&1", "pytest -k 'a and not b'"]
+no_match = ["pytest --basetemp=src", "pytest --junitxml=a.py", "pytest -o cache_dir=src", "pytest -p plugin", "pytest -c other.ini", "pytest {--basetemp=src,}", "pytest ${X---basetemp=src}", "pytest > out.txt"]
+
+[[rule]]
+id = "test-node"
+tool = "bash"
+effect = "allow"
+sandbox = true
+command = '^(?!.*__SUBSTITUTION__)((npm|pnpm|yarn)( run)? test(:[\w-]+)?|node --test( (?!-)[^\s<>${}]+\$?)*)( 2 >& 1)?$'
+reason = "runs the project's test script or Node's test runner"
+match = ["npm test", "npm run test:unit", "yarn test 2>&1", "node --test", "node --test test/a.test.js"]
+no_match = ["npm install", "npm run deploy", "npm test --script-shell=./x", "node run.js", "node --test --import ./x.js"]
+
+[[rule]]
+id = "test-go"
+tool = "bash"
+effect = "allow"
+sandbox = true
+command = '^(?!.*__SUBSTITUTION__)go test( -(v|race|short|cover|failfast)| -(count|run|timeout)[= ](?!-)[^\s<>${}]+\$?| (?!-)[^\s<>${}]+\$?)*( 2 >& 1)?$'
+reason = "runs Go tests"
+match = ["go test ./...", "go test -v -run TestA ./pkg", "go test -count=1 ./...", "go test -run '^TestA$' ."]
+no_match = ["go run .", "go test -exec ./x ./...", "go test -toolexec ./x", "go test -o bin/x", "go generate ./..."]
+
+[[rule]]
+id = "test-cargo"
+tool = "bash"
+effect = "allow"
+sandbox = true
+command = '^(?!.*__SUBSTITUTION__)cargo test( --(all|workspace|release|lib|bins|tests|doc|quiet|verbose|offline|locked|no-fail-fast|all-features)| -[qv]| -p (?!-)[^\s<>${}]+\$?| (?!-)[^\s<>${}]+\$?)*( --( --(nocapture|exact|ignored)| --test-threads=\d+| (?!-)[^\s<>${}]+\$?)*)?( 2 >& 1)?$'
+reason = "runs Rust tests"
+match = ["cargo test", "cargo test -p core parse", "cargo test -- --nocapture"]
+no_match = ["cargo run", "cargo test --config x.toml", "cargo install x", "cargo test --target-dir src", "cargo test --manifest-path /x/Cargo.toml"]
+
+[[rule]]
+id = "test-make"
+tool = "bash"
+effect = "allow"
+sandbox = true
+command = '^(?!.*__SUBSTITUTION__)make( -s)? (test|tests|check)( 2 >& 1)?$'
+reason = "runs the project's test target"
+match = ["make test", "make -s check", "make test 2>&1"]
+no_match = ["make", "make install", "make test SHELL=./x", "make -f other.mk test", "make test install", "make -C sub test"]
