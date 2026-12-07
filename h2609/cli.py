@@ -13,7 +13,7 @@ import tempfile
 from .compaction import Compaction
 from .context import ContextFiles
 from .loop import Agent
-from . import mcp
+from . import mcp, question
 from .memory import Inbox, memory_tool
 from .models import ModelError, make_model
 from .deferred import offer
@@ -33,12 +33,12 @@ SYSTEM = (
 )
 
 
-def ask_at_terminal(tool: str, args: dict) -> str:
+def ask_at_terminal(tool: str, args: dict, tools: dict) -> str:
     """Ask the person at the keyboard. With no terminal there is nobody to ask: the answer is no."""
     if not sys.stdin.isatty():
         return "no"
-    shown = args.get("command") or args.get("path") or ""
-    print(f"\n{tool}: {shown}", file=sys.stderr)
+    change, shown = question.describe(tool, args, tools)
+    print(f"\n{tool}: {question.difference(change) if change else shown}", file=sys.stderr)
     reply = input("Allow? [y]es / [n]o / [a]lways this session: ").strip().lower()
     return {"y": "yes", "yes": "yes", "a": "always", "always": "always"}.get(reply, "no")
 
@@ -213,7 +213,8 @@ def main(argv: list[str] | None = None) -> int:
                 server.close()
         return 0
     agent = build_agent(model, pathlib.Path.cwd(), args.max_turns, args.max_cost,
-                        user_dir, args.mode, ask_at_terminal if sys.stdin.isatty() else None,
+                        user_dir, args.mode,
+                        (lambda tool, a: ask_at_terminal(tool, a, agent.tools)) if sys.stdin.isatty() else None,
                         sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
                         check=args.check, external=external, servers=servers,
                         ask_continue=ask_to_continue if args.mode == "default" and sys.stdin.isatty() else None)

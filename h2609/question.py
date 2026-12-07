@@ -1,0 +1,32 @@
+"""What a person is shown before they allow a call: the whole of it."""
+from __future__ import annotations
+
+import difflib
+import json
+
+
+def visible(text: str) -> str:
+    """The text with characters that a screen would hide or act on written as escapes."""
+    return "".join(c if c.isprintable() or c in "\n\t" else c.encode("unicode_escape").decode() for c in text)
+
+
+def describe(name: str, args: dict, tools: dict):
+    """``(change, None)`` for an edit that can be made, else ``(None, text)`` with the whole call."""
+    problem = ""
+    preview = getattr(tools.get(name), "preview", None)
+    if preview is not None:
+        try:
+            return preview(**args), None
+        except Exception as error:   # the question is still asked, and says why there is no difference to show
+            problem = f"The change cannot be shown: {error}\n"
+    if name == "bash":
+        return None, visible(str(args.get("command", "")))
+    return None, visible(problem + json.dumps(args, indent=2, ensure_ascii=False))
+
+
+def difference(change) -> str:
+    """A change as a unified diff for a terminal."""
+    before = [] if change.before is None else change.before.split("\n")
+    lines = difflib.unified_diff(before, change.after.split("\n"), "now" if before else "no file", "after", lineterm="")
+    return visible("\n".join([str(change.path), *lines]) if before != change.after.split("\n")
+                   else f"{change.path}\n(no change)")
