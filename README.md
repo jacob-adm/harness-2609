@@ -110,9 +110,15 @@ marker inside the output is neutralised.
 
 Commands run inside the operating system's sandbox, on by default: Seatbelt on macOS, Bubblewrap
 on Linux (`bwrap` must be installed). A command can write only to the work tree and a temporary
-directory, cannot read the credential directories listed in `h2609/sandbox.py`, and has no network
+directory, cannot read the credential paths listed in `h2609/sandbox.py`, and has no network
 unless a rule with `network = true` matches every command in the line. If no sandbox is available
 the harness refuses to start; `--no-sandbox` runs commands unconfined.
+
+**What the model provider receives.** The task, the context files, every file the model reads and
+the output of every command go to the provider of the model you choose. Reading is allowed without
+a question, outside the work tree too, except for the credential paths. Commands get a short list
+of ordinary environment variables and not your API keys; `--pass-env NAME` adds one. A secret in
+another file, such as a shell profile or a `.env`, can be read and would be sent.
 
 Every tool call is written to a log under `~/.local/state/h2609/runs/`, allowed or refused, with
 the rule that decided it. Each entry carries the hash of the one before. The run prints the log's
