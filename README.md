@@ -126,7 +126,7 @@ The limits of both are listed at the end of [the requirements](docs/requirements
 
 | Mode | What runs |
 |---|---|
-| `plan` | Reads, and commands a read-only rule allows. No file is written. |
+| `plan` | Reads, and commands a read-only rule allows. The sandbox makes the work tree read-only. |
 | `default` | What a rule allows. Anything else is asked about at the terminal; with no terminal it is refused. |
 | `bypass` | Everything, with no questions, except what a floor rule refuses. |
 

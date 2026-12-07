@@ -92,6 +92,35 @@ class RealSandbox(Dirs):
         self.assertEqual(entries[0]["args"]["command"], f"echo x > {target}")
         self.assertTrue(verify(log.path)[0])
 
+    def test_req18_in_plan_mode_the_system_refuses_a_write_a_rule_wrongly_allows(self):
+        wrong = self.outside / "policy.toml"
+        wrong.write_text("[[rule]]\nid = 'wrong'\ntool = 'bash'\neffect = 'allow'\nread_only = true\n"
+                         "command = '^(touch|rm|tee) '\nmatch = ['touch x']\nno_match = ['ls']\n")
+        (self.work / "kept.txt").write_text("kept")
+        for mode, changed in (("plan", False), ("default", True), ("bypass", True)):
+            with self.subTest(mode=mode):
+                log = ActionLog(self.outside / f"{mode}.jsonl")
+                model = ScriptedModel([
+                    Response([tool_use("t", "bash", command="touch new.txt"), tool_use("r", "bash", command="rm kept.txt"),
+                              tool_use("g", "bash", command="ls")], "tool_use"), Response([text("done")])])
+                build_agent(model, self.work, mode=mode, user_dir=self.outside, log=log).run("task")
+                decisions = [e["effect"] for e in map(json.loads, log.path.read_text().splitlines()) if e["kind"] == "decision"]
+                self.assertEqual(decisions, ["allow"] * 3)   # the rules let it through; the system decides
+                self.assertEqual((self.work / "new.txt").exists(), changed)
+                if mode == "plan":
+                    self.assertEqual((self.work / "kept.txt").read_text(), "kept")
+                self.assertIn("exit=0", model.requests[1]["messages"][-1]["content"][2]["content"])
+
+    def test_req18_a_read_only_sandbox_still_has_a_temporary_directory_and_git(self):
+        box = Sandbox(self.work, self.tmp, read_only=True)
+        (self.work / ".git").rmdir()
+        subprocess.run(["git", "init", "-q", str(self.work)], check=True)
+        done = box.run('git status --short && echo x > "$TMPDIR/a" && cat "$TMPDIR/a"')
+        self.assertEqual((done.returncode, done.stdout), (0, "x\n"), done.stderr)
+        with self.assertRaises(PermissionError):
+            box.check_write(self.work / "a.txt")
+        box.check_write(self.tmp / "a.txt")
+
     def unattended(self, command, **options):
         """One command in default mode with nobody to ask: what the model was told, and the log's decision."""
         log = ActionLog(self.outside / f"{len(list(self.outside.iterdir()))}.jsonl")

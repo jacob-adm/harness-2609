@@ -183,7 +183,7 @@ open.
 | REQ-15 | `tests/test_harness.py` `Compacting.test_req15_*` | passing |
 | REQ-16 | `tests/test_harness.py` `Compacting.test_req16_*` | passing |
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
-| REQ-18 | `tests/test_policy.py` `Modes.test_req18_*` | passing |
+| REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*` | passing |
 | REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
 | REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
@@ -218,8 +218,9 @@ Limits of the policy rows, which the tests do not hide:
   mode. So is text in `$'...'` or `$"..."`. In bypass mode this refuses some harmless commands.
   A variable assignment (`PATH=. ls`) is judged like a command of its own; no built-in rule allows
   one, so it is asked about in default mode and refused in plan mode.
-- REQ-18: plan mode relies on the read-only rules. The sandbox still lets a command write to the
-  work tree in plan mode, so an option the rules do not know could change a file. The rules for
+- REQ-18: in plan mode the sandbox makes the work tree read-only, so a command the rules wrongly
+  allow cannot change it. With `--no-sandbox` plan mode relies on the rules alone. A finish check
+  (REQ-32) in plan mode cannot write to the work tree either. The rules for
   `rg`, `file`, `find` and `git` refuse words the shell would expand, which also refuses harmless
   ones such as `git show $(git rev-parse HEAD)`.
 - REQ-19: there is no web tool, so the URL scope applies to URLs among the words of a `bash`

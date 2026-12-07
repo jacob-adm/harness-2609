@@ -3,7 +3,8 @@
 Commands run under Seatbelt (macOS, ``sandbox-exec``) or Bubblewrap (Linux, ``bwrap``),
 using the system's own binaries. Inside the sandbox a command can read most of the file
 system, write only to the work tree and one temporary directory, read no credential
-directory, and use the network only when the caller says so.
+directory, and use the network only when the caller says so. A read-only sandbox,
+used in plan mode, leaves only the temporary directory writable.
 
 The file tools run inside the harness process, so the operating system does not confine
 them. They are held to the same write and read limits by a check on the resolved path.
@@ -44,10 +45,12 @@ class Sandbox:
     workdir: pathlib.Path
     tmpdir: pathlib.Path
     enabled: bool = True
+    read_only: bool = False   # the work tree cannot be written
 
     def __post_init__(self):
         self.workdir = pathlib.Path(self.workdir).resolve()
         self.tmpdir = pathlib.Path(self.tmpdir).resolve()
+        self.writable = [self.tmpdir] if self.read_only else [self.workdir, self.tmpdir]
         self.credentials = [pathlib.Path(os.path.expanduser(c)).resolve() for c in CREDENTIALS]
         for path in (self.workdir, self.tmpdir, *self.credentials):
             if '"' in str(path) or "\n" in str(path):
@@ -57,9 +60,9 @@ class Sandbox:
 
     def check_write(self, path: pathlib.Path) -> None:
         resolved = pathlib.Path(path).resolve()
-        if self.enabled and not (_inside(resolved, self.workdir) or _inside(resolved, self.tmpdir)):
-            raise PermissionError(f"sandbox: writes are limited to the work tree and the temporary "
-                                  f"directory; {resolved} is outside both")
+        if self.enabled and not any(_inside(resolved, w) for w in self.writable):
+            raise PermissionError(f"sandbox: writes are limited to {' and '.join(map(str, self.writable))}; "
+                                  f"{resolved} is outside")
 
     def check_read(self, path: pathlib.Path) -> None:
         resolved = pathlib.Path(path).resolve()
@@ -71,7 +74,7 @@ class Sandbox:
     def profile(self, network: bool) -> str:
         """The Seatbelt profile. Later rules win over earlier ones."""
         lines = ["(version 1)", "(allow default)", "(deny file-write*)",
-                 f'(allow file-write* (subpath "{self.workdir}") (subpath "{self.tmpdir}")',
+                 "(allow file-write* " + " ".join(f'(subpath "{w}")' for w in self.writable),
                  "  " + " ".join(f'(literal "{d}")' for d in DEVICES),
                  '  (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))']
         lines += [f'(deny file-read* (subpath "{c}"))' for c in self.credentials]
@@ -84,9 +87,9 @@ class Sandbox:
         if kind == "seatbelt":
             return ["/usr/bin/sandbox-exec", "-p", self.profile(network), "/bin/bash", "-c", command]
         if kind == "bubblewrap":
-            argv = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-                    "--bind", str(self.workdir), str(self.workdir),
-                    "--bind", str(self.tmpdir), str(self.tmpdir)]
+            argv = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+            for directory in self.writable:
+                argv += ["--bind", str(directory), str(directory)]
             for credential in self.credentials:
                 if credential.is_dir():
                     argv += ["--tmpfs", str(credential)]

@@ -74,7 +74,7 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
     context = ContextFiles(cwd, user_dir)
     compaction = Compaction()
     policy = build_policy(cwd, mode, user_dir, ask, sandboxed=sandbox)
-    box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox)
+    box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox, read_only=mode == "plan")
     tools = builtin_tools(cwd, box, policy.network_allowed,
                           edit_match=getattr(model, "info", {}).get("edit_match", "exact"))
     if user_dir is not None:   # proposals need somewhere outside the work tree to wait for review
