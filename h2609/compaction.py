@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from .provider import text
 
+DEFAULT_BUFFER = 16_000
 SUMMARY_MARK = "[Summary of the earlier conversation]\n"
 PREVIOUS_MARK = "[Summary to update]\n"
 SUMMARY_SYSTEM = (
@@ -47,14 +48,14 @@ def _transcript(messages: list[dict]) -> str:
 class Compaction:
     """A policy that compacts before a turn, and the routine the loop reuses on overflow."""
 
-    buffer_tokens: int = 16_000
+    buffer_tokens: int | None = None   # None: DEFAULT_BUFFER, or a quarter of a window too small for it
     keep_tail: int = 6
     count: int = 0
 
     def before_turn(self, agent) -> None:
         window = agent.model.context_window
-        # On a small window the fixed buffer would exceed it: keep at most a quarter free.
-        if agent.context_tokens >= window - min(self.buffer_tokens, window // 4):
+        buffer = min(DEFAULT_BUFFER, window // 4) if self.buffer_tokens is None else self.buffer_tokens
+        if agent.context_tokens >= window - buffer:
             self.compact(agent)
 
     def compact(self, agent) -> bool:
@@ -66,6 +67,9 @@ class Compaction:
             start += 1
         has_previous = len(messages) > 1 and _is_summary(messages[1])
         middle = messages[2 if has_previous else 1:start]
+        # In a continued session the current task is not the first message. It is kept as it is too.
+        current = [m for m in middle if m is agent.task]
+        middle = [m for m in middle if m is not agent.task]
         if not middle:
             return False
         request = ""
@@ -74,11 +78,14 @@ class Compaction:
         request += "[Transcript since then]\n" + _transcript(middle)
         reply = agent.model.complete(SUMMARY_SYSTEM, [{"role": "user", "content": [text(request)]}], [])
         agent.cost += reply.cost
-        tail = [{"role": m["role"], "content": [b for b in m["content"] if b.get("type") not in THINKING]}
+        tail = [m if m["role"] == "user" else
+                {"role": m["role"], "content": [b for b in m["content"] if b.get("type") not in THINKING]}
                 for m in messages[start:]]
         agent.messages = [messages[0],
                           {"role": "user", "content": [text(SUMMARY_MARK + reply.text)]},
-                          *tail]
+                          *current, *tail]
+        if agent.context is not None:
+            agent.context.forget_unless_in(tail)
         agent.context_tokens = estimate_tokens(agent.system, agent.messages)
         self.count += 1
         return True

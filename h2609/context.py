@@ -13,8 +13,12 @@ def repository_root(cwd: pathlib.Path) -> pathlib.Path:
     return cwd
 
 
+def _label(path: pathlib.Path) -> str:
+    return f'<context path="{path}">'
+
+
 def _render(path: pathlib.Path) -> str:
-    return f'<context path="{path}">\n{path.read_text(encoding="utf-8")}\n</context>'
+    return f'{_label(path)}\n{path.read_text(encoding="utf-8")}\n</context>'
 
 
 class ContextFiles:
@@ -25,6 +29,7 @@ class ContextFiles:
         self.root = repository_root(self.cwd)
         self.user_dir = user_dir
         self.loaded: set[pathlib.Path] = set()
+        self.at_start: frozenset[pathlib.Path] = frozenset()
 
     def _files(self, directory: pathlib.Path) -> list[pathlib.Path]:
         return [directory / n for n in NAMES if (directory / n).is_file()]
@@ -44,7 +49,14 @@ class ContextFiles:
         chain = list(reversed(chain[:chain.index(self.root) + 1]))
         for directory in chain:
             parts += self._take(directory)
+        self.at_start = frozenset(self.loaded)   # these are in the system prompt, which is never compacted
         return "\n".join(parts)
+
+    def forget_unless_in(self, messages: list[dict]) -> None:
+        """After compaction: files that are no longer in the conversation are given again when touched."""
+        shown = "\n".join(b["text"] for m in messages for b in m["content"] if b.get("type") == "text")
+        self.loaded = {d for d in self.loaded if d in self.at_start
+                       or any(_label(f) in shown for f in self._files(d))}
 
     def touched(self, path: pathlib.Path) -> list[str]:
         """Context files for directories between the root and ``path`` not given before."""

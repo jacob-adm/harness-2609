@@ -34,6 +34,9 @@ def load_models(*extra: pathlib.Path) -> dict:
             raise ModelError(f"model {model_id}: missing {', '.join(missing)}")
         if info.get("edit_match", "exact") not in EDIT_MATCH:
             raise ModelError(f"model {model_id}: edit_match must be one of {', '.join(EDIT_MATCH)}")
+        buffer = info.get("compaction_buffer", 1)
+        if not isinstance(buffer, int) or not 0 < buffer < info["context_window"]:
+            raise ModelError(f"model {model_id}: compaction_buffer must be a number of tokens below context_window")
     return data
 
 

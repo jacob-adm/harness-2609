@@ -59,6 +59,7 @@ class Agent:
     finish_check: Callable[[], tuple[bool, str]] | None = None  # run by the harness after a final answer
     observer: Callable[[str, dict], None] | None = None  # told about answers and tool calls as they happen
     messages: list[dict] = field(default_factory=list)
+    task: dict | None = None   # the message that holds the current task
     turns: int = 0
     cost: float = 0.0
     context_tokens: int = 0
@@ -69,10 +70,8 @@ class Agent:
 
     def run(self, task: str, keep: bool = False) -> Result:
         """Run one task. With ``keep``, the task continues the conversation already held."""
-        if keep and self.messages:
-            self.messages.append({"role": "user", "content": [text(task)]})
-        else:
-            self.messages = [{"role": "user", "content": [text(task)]}]
+        self.task = {"role": "user", "content": [text(task)]}
+        self.messages = [*self.messages, self.task] if keep else [self.task]
         self.turns = self.malformed_streak = self.repeat_streak = 0
         self._last_calls = ""
         for policy in self.policies:   # caps count per task
@@ -110,6 +109,8 @@ class Agent:
                     self.messages.append({"role": "user", "content": self._run_tools(response.tool_calls)})
                     continue
                 fault = ("was cut off at the output limit" if response.stop_reason == "max_tokens" else
+                         "was cut off at the end of the context window"
+                         if response.stop_reason == "model_context_window_exceeded" else
                          "was empty" if not response.text.strip() else "")
                 if fault:
                     self.malformed_streak += 1

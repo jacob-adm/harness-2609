@@ -76,7 +76,7 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
                 servers: list | None = None, pass_env=()) -> Agent:
     """Assemble an agent. The sandbox is on unless the caller turns it off."""
     context = ContextFiles(cwd, user_dir)
-    compaction = Compaction()
+    compaction = Compaction(getattr(model, "info", {}).get("compaction_buffer"))
     policy = build_policy(cwd, mode, user_dir, ask, sandboxed=sandbox)
     box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox, read_only=mode == "plan",
                   pass_env=tuple(pass_env))
