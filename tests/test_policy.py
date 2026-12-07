@@ -41,6 +41,17 @@ class CommandReader(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIn(["rm", "-rf", "/"], shellsplit.split(line))
 
+    def test_req34_an_assignment_is_judged_like_a_command(self):
+        self.assertEqual(shellsplit.split("A=1 B=2 make x; C=3"), [["A=1", "B=2"], ["make", "x"], ["C=3"]])
+        allow = Rule(id="make", tool="bash", effect="allow", command=re.compile("^make x$"), network=True)
+        p = policy(extra=(allow,))
+        self.assertTrue(p.network_allowed("make x"))
+        self.assertFalse(p.network_allowed("PATH=. make x"))
+
+    def test_req34_an_option_hidden_by_the_shell_does_not_pass_the_floor(self):
+        for line in ("rm -r\\\nf /", "rm $'-rf' /"):
+            self.assertEqual(bash(policy("bypass"), line).effect, "deny", line)
+
     def test_redirections_stay_in_the_words(self):
         self.assertEqual(shellsplit.split("echo hi > out.txt"), [["echo", "hi", ">", "out.txt"]])
 
@@ -115,6 +126,26 @@ class Modes(unittest.TestCase):
         self.assertEqual(bash(p, "ls").effect, "allow")
         self.assertEqual(bash(p, "python3 run.py").effect, "ask")
         self.assertEqual(bash(p, "ls && python3 run.py").effect, "ask")
+
+
+    def test_req18_a_read_only_rule_does_not_allow_a_command_that_changes_files(self):
+        lines = ("PATH=./bin ls", "PATH=./bin; ls", "true; PATH=./bin ls", "GIT_EXTERNAL_DIFF='touch x' git diff",
+                 "rg --pre ./run x .", "rg --pre=./run x .", "rg --hostname-bin ./run x .", "file -C -m magic",
+                 "file -bC -m magic", "file --compile -m magic", "git diff $'--output=x'", 'git diff $"--output=x"',
+                 "git diff ${X---output=x}", "git diff {--output=x,--stat}", "git diff a$IFS--output=x",
+                 "git diff --out\\\nput=x", "git diff $(echo --output=x)", "git diff `echo --output=x`",
+                 "find . ${X--delete}", "find . -del\\\nete", 'find . "-del\\\nete"', "rg $'--pre' ./run x .",
+                 "file ${X--C} -m magic")
+        for line in lines:
+            with self.subTest(line=line):
+                self.assertEqual(bash(policy("plan"), line).effect, "deny")
+                self.assertEqual(bash(policy("default"), line).effect, "ask")
+
+    def test_req18_the_plain_forms_are_still_allowed_in_plan_mode(self):
+        for line in ("rg 'foo$' src", "rg -n 'a|b' .", "rg 'x{2}' .", "file a.bin", "file -b a.bin", "git show HEAD@{1}",
+                     "git diff HEAD~1 -- a.py", "find . -name '*.py'", "echo $HOME", "ls \\\n  -la"):
+            with self.subTest(line=line):
+                self.assertEqual(bash(policy("plan"), line).effect, "allow")
 
 
 class Scopes(unittest.TestCase):
