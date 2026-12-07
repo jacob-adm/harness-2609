@@ -185,7 +185,7 @@ open.
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
 | REQ-18 | `tests/test_policy.py` `Modes.test_req18_*` | passing |
 | REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
-| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
+| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |

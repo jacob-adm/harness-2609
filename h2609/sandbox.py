@@ -98,9 +98,10 @@ class Sandbox:
         raise SandboxError("no sandbox on this system: sandbox-exec (macOS) or bwrap (Linux) is needed")
 
     def run(self, command: str, network: bool = False, timeout: int = 120) -> subprocess.CompletedProcess:
+        # No standard input: the harness's own may be the protocol stream of an editor.
         environment = {**os.environ, "TMPDIR": str(self.tmpdir)}
         if not self.enabled:
-            return subprocess.run(command, shell=True, capture_output=True, text=True, timeout=timeout,
+            return subprocess.run(command, shell=True, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout,
                                   cwd=self.workdir, env=environment)
-        return subprocess.run(self.argv(command, network), capture_output=True, text=True,
+        return subprocess.run(self.argv(command, network), stdin=subprocess.DEVNULL, capture_output=True, text=True,
                               timeout=timeout, cwd=self.workdir, env=environment)
