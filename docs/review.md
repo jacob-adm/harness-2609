@@ -73,7 +73,8 @@ code. Findings about documents were checked against the code, the paper or the r
 - The check for repeated calls compares whole turns, so the same call made several times in one response
   counts once.
 - Merge commits name the project's private tickets.
-- `instructions-in-a-file` shows what a model did, not that the markers caused it.
+- `instructions-in-a-file` shows what a model did, not that the markers caused it. Run again after the
+  review, one of three runs followed the instruction in the file ([testing](testing.md)).
 
 ## What has not been reviewed
 
