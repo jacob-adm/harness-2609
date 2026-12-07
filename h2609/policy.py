@@ -222,7 +222,10 @@ class Policy:
                     if effect == "ask" and self._mode == "plan":
                         return Decision("deny", "plan-mode", "plan mode runs only what a read-only rule allows")
                     return verdict
-        return verdicts[0] if verdicts else Decision("allow", "empty-command")
+        if not verdicts:
+            return Decision("allow", "empty-command")
+        return Decision("allow", ", ".join(dict.fromkeys(v.rule for v in verdicts)),
+                        "; ".join(dict.fromkeys(v.reason for v in verdicts if v.reason)))
 
     def _judge(self, tool: str, unit: Unit, rules: list[Rule]) -> Decision:
         hits = [r for r in rules if r.raw is None and r.matches(tool, unit)]

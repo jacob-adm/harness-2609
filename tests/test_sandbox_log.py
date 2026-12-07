@@ -138,7 +138,7 @@ class RealSandbox(Dirs):
             f"    def test_outside(self):\n        pathlib.Path({str(outside)!r}).write_text('x')\n")
         tests = "python3 -m unittest 2>&1 | tail -20"
         shown, decision = self.unattended(tests)
-        self.assertEqual(decision, ("allow", "test-unittest"))
+        self.assertEqual(decision, ("allow", "test-unittest, read-only-commands"))
         self.assertIn("Ran 2 tests", shown)
         self.assertIn("errors=1", shown)   # the write outside the work tree
         self.assertTrue((self.work / "inside.txt").exists())
