@@ -1,0 +1,3 @@
+# The unpacked source package must pass its own test suite.
+recursive-include docs *.md *.py *.json
+recursive-include tests *.py *.json
