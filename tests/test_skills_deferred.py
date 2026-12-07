@@ -108,6 +108,15 @@ class Deferred(Workdir):
         self.assertIn("refused", model.requests[1]["messages"][-1]["content"][0]["content"])
 
 
+class SearchCutOff(unittest.TestCase):
+    def test_req06_a_search_that_matches_more_tools_than_it_returns_says_so(self):
+        tools = offer(dict(builtin_tools(pathlib.Path("."))), external(20))
+        out = tools["tool_search"].run(query="ext")
+        self.assertIn("15 more tools match", out)
+        self.assertEqual(sum(name.startswith("ext_") for name in tools), 5)
+        self.assertNotIn("more tools match", tools["tool_search"].run(query="ext 07"))
+
+
 class Skills(Workdir):
     def two_skills(self):
         self.skill(self.user / "skills", "release", "Cut a release of this project.",
