@@ -187,7 +187,7 @@ open.
 | REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
 | REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
-| REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*` | passing |
+| REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
 | REQ-24 | `tests/test_acp.py` `SingleAgent.test_req24_*` | passing |
 | REQ-25 | `tests/test_acp.py` `OverStdio.test_req25_*`, `Sessions.test_req25_*` | passing |
@@ -225,6 +225,12 @@ Limits of the policy rows, which the tests do not hide:
 - REQ-19: there is no web tool, so the URL scope applies to URLs among the words of a `bash`
   command. The four levels are tool-wide and tool-specific rules in a file, session rules, and
   the answer of the person asked.
+- REQ-22: the built-in rules for test commands (`sandbox = true`) let the project's own code run
+  without a question, in default mode and only when commands run in the sandbox. The sandbox
+  confines that code, not the rule. It can change or delete anything in the work tree, including
+  `.git`, and its output goes to the model. The rules list the options they accept; a test command
+  with another option, a variable assignment or a `cd` before it is asked about, or refused when
+  nobody can be asked. File writes are still refused in an unattended default run.
 - REQ-22: rules come from the built-in file and one user file. A policy file inside the project
   is not read, because a repository could then grant itself permissions.
 - REQ-23: the floor refuses file-tool writes to the user policy file and to `~/.ssh`. A `bash`

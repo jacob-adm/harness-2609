@@ -136,6 +136,24 @@ examples that must not; the harness refuses to start if an example disagrees wit
 rules (recursive delete of system or home directories, disk tools, elevated privileges, piping
 into a shell, force push, power commands, SSH and policy files) hold in every mode.
 
+In default mode the common test commands (`unittest`, `pytest`, `npm test`, `node --test`,
+`go test`, `cargo test`, `make test`) run without a question, so an unattended run can check a
+project. This holds only inside the sandbox; with `--no-sandbox` they are asked about like any other
+command. A test command runs the project's own code, which can change the work tree. Changes the
+model makes itself are still asked about, and refused with no terminal. To add your project's
+test command, put a rule in `policy.toml`:
+
+```toml
+[[rule]]
+id = "my-tests"
+tool = "bash"
+effect = "allow"
+sandbox = true
+command = '^\./run-tests$'
+match = ["./run-tests"]
+no_match = ["./run-tests --delete", "./deploy"]
+```
+
 A `bash` command is split into its simple commands before rules are matched, so quoted text is
 not mistaken for a command. A command the harness cannot read, such as a here-document or `eval`,
 is asked about in default mode and refused in the other two.

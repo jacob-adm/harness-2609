@@ -54,12 +54,15 @@ def ask_to_continue() -> bool:
 
 
 def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Path | None = None,
-                 ask=None) -> Policy:
-    """Built-in rules plus the user's policy file. Mode and rules are fixed from here on."""
+                 ask=None, sandboxed: bool = False) -> Policy:
+    """Built-in rules plus the user's policy file. Mode and rules are fixed from here on.
+
+    ``sandboxed`` says that commands will run in the sandbox; some rules apply only then.
+    """
     files = [DEFAULT_POLICY]
     if user_dir is not None and (pathlib.Path(user_dir) / "policy.toml").is_file():
         files.append(pathlib.Path(user_dir) / "policy.toml")
-    return Policy(load_rules(*files), mode=mode, ask=ask, workdir=cwd)
+    return Policy(load_rules(*files), mode=mode, ask=ask, workdir=cwd, sandboxed=sandboxed)
 
 
 def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float = 5.00,
@@ -70,7 +73,7 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
     """Assemble an agent. The sandbox is on unless the caller turns it off."""
     context = ContextFiles(cwd, user_dir)
     compaction = Compaction()
-    policy = build_policy(cwd, mode, user_dir, ask)
+    policy = build_policy(cwd, mode, user_dir, ask, sandboxed=sandbox)
     box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox)
     tools = builtin_tools(cwd, box, policy.network_allowed,
                           edit_match=getattr(model, "info", {}).get("edit_match", "exact"))
@@ -206,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
                 server.close()
         return 0
     agent = build_agent(model, pathlib.Path.cwd(), args.max_turns, args.max_cost,
-                        user_dir, args.mode, ask_at_terminal,
+                        user_dir, args.mode, ask_at_terminal if sys.stdin.isatty() else None,
                         sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
                         check=args.check, external=external, servers=servers,
                         ask_continue=ask_to_continue if args.mode == "default" and sys.stdin.isatty() else None)

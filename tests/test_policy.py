@@ -242,6 +242,30 @@ class PolicyFile(unittest.TestCase):
             self.assertEqual(bash(before, "make test").effect, "ask")   # a built policy does not change
 
 
+    def test_req22_a_rule_marked_sandbox_is_used_only_when_commands_are_sandboxed(self):
+        for line in ("python3 -m unittest discover tests", "pytest -q 2>&1 | tail -5", "npm test", "go test ./...",
+                     "cargo test", "make test"):
+            with self.subTest(line=line):
+                self.assertEqual(bash(Policy(RULES, sandboxed=True), line).effect, "allow")
+                self.assertEqual(bash(Policy(RULES, sandboxed=False), line).effect, "ask")
+                self.assertEqual(bash(Policy(RULES, mode="plan", sandboxed=True), line).effect, "deny")
+
+    def test_req22_a_test_rule_does_not_allow_options_that_run_write_or_delete(self):
+        p = Policy(RULES, sandboxed=True)
+        for line in ("pytest --basetemp=src", "pytest --basetemp src", "pytest --junitxml=a.py", "pytest -o cache_dir=src",
+                     "pytest $OPTIONS", "pytest $(cat options)", "pytest > src/a.py", "PYTEST_ADDOPTS=--basetemp=src pytest",
+                     "make test SHELL=./x", "MAKEFLAGS=-e make test", "make test clean", "go test -exec ./x ./...",
+                     "cargo test --config x.toml", "npm test --script-shell=./x", "pytest; rm -r src", "pytest && python3 run.py",
+                     "python3 run.py"):
+            with self.subTest(line=line):
+                self.assertEqual(bash(p, line).effect, "ask")
+
+    def test_req22_sandbox_is_only_for_an_allow_rule_for_bash(self):
+        for fields in ("tool = 'bash'\neffect = 'deny'", "effect = 'allow'", "tool = 'write_file'\neffect = 'allow'"):
+            with self.subTest(fields=fields), self.assertRaisesRegex(PolicyError, "sandbox needs an allow rule for bash"):
+                load_rules(self.write(f"[[rule]]\nid = 'x'\nsandbox = true\n{fields}\n"))
+
+
 class Floor(unittest.TestCase):
     """REQ-23: the floor holds in bypass mode, and nothing read during a run changes mode or floor."""
 
