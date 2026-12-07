@@ -60,7 +60,7 @@ class Cancel:
 class Session:
     def __init__(self, server: "AcpServer", session_id: str, cwd: pathlib.Path):
         self.server, self.id, self.cancel, self.current_call = server, session_id, Cancel(), None
-        self.agent = server.make_agent(cwd, self.ask)
+        self.agent = server.make_agent(cwd, self.ask, self.ask_continue)
         self.agent.policies.insert(0, self.cancel)
         self.agent.observer = self.observe
 
@@ -94,6 +94,17 @@ class Session:
             "sessionId": self.id, "options": OPTIONS,
             "toolCall": {"toolCallId": call["id"], "title": call["title"], "rawInput": args, "status": "pending",
                          "content": call["diff"] if change is not None else [content(block(shown))]}})
+        return self.chosen(answer)
+
+    def ask_continue(self) -> bool:
+        call = self.current_call or {"id": "unknown"}
+        return self.chosen(self.server.request("session/request_permission", {
+            "sessionId": self.id, "options": [OPTIONS[0], OPTIONS[2]],
+            "toolCall": {"toolCallId": call["id"],
+                         "title": "The model has made the same tool call three times in a row. Let it continue?"}})) == "yes"
+
+    @staticmethod
+    def chosen(answer: dict | None) -> str:
         outcome = (answer or {}).get("outcome") or {}
         chosen = outcome.get("optionId") if outcome.get("outcome") == "selected" else None
         return chosen if chosen in ("yes", "always") else "no"
@@ -115,7 +126,7 @@ class Session:
 
 
 class AcpServer:
-    """``make_agent(cwd, ask)`` builds the agent for a new session."""
+    """``make_agent(cwd, ask, ask_continue)`` builds the agent for a new session."""
 
     def __init__(self, make_agent, reader=None, writer=None):
         self.make_agent = make_agent

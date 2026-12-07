@@ -12,4 +12,5 @@ from h2609.provider import Response, ScriptedModel
 
 mode, script = sys.argv[1], json.loads(sys.argv[2])
 model = ScriptedModel([Response(content, stop) for content, stop in script])
-AcpServer(lambda cwd, ask: build_agent(model, cwd, mode=mode, ask=ask, sandbox=False, max_turns=6)).serve()
+AcpServer(lambda cwd, ask, go_on: build_agent(model, cwd, mode=mode, ask=ask, ask_continue=go_on, sandbox=False,
+                                              max_turns=6)).serve()

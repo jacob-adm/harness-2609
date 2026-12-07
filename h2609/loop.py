@@ -159,6 +159,11 @@ class Agent:
                 raise
             return self.model.complete(self.system, self.messages, schemas)
 
+    def _log_decision(self, call: dict, args, effect: str, rule: str, reason: str) -> None:
+        if self.log is not None:
+            self.log.record("decision", call["name"], args if isinstance(args, dict) else {"arguments": args},
+                            call=call["id"], effect=effect, rule=rule, reason=reason)
+
     def _run_tools(self, calls: list[dict]) -> list[dict]:
         blocks: list[dict] = []
         surfaced: list[str] = []
@@ -169,14 +174,16 @@ class Agent:
             try:
                 problem = malformed(tool, args)
                 if problem:
+                    self._log_decision(call, args, "deny", "malformed-call", problem)
                     raise ValueError(f"malformed call to {call['name']}: {problem}")
-                decision = self.gate(call["name"], args) if self.gate else None
+                try:
+                    decision = self.gate(call["name"], args) if self.gate else None
+                except Exception as error:
+                    self._log_decision(call, args, "deny", "policy-error", f"{type(error).__name__}: {error}")
+                    raise
                 refused = decision is not None and not decision.allowed
-                if self.log is not None:
-                    self.log.record("decision", call["name"], args, call=call["id"],
-                                    effect="deny" if refused else "allow",
-                                    rule=getattr(decision, "rule", "no-gate"),
-                                    reason=getattr(decision, "reason", ""))
+                self._log_decision(call, args, "deny" if refused else "allow", getattr(decision, "rule", "no-gate"),
+                                   getattr(decision, "reason", ""))
                 if refused:
                     raise PermissionError(f"refused by rule {decision.rule}: {decision.reason}")
                 started = True

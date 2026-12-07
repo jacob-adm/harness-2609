@@ -17,6 +17,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 
 CREDENTIALS = ("~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.config/anthropic", "~/.config/gh",
@@ -40,6 +41,20 @@ def platform_sandbox() -> str | None:
     if sys.platform.startswith("linux") and shutil.which("bwrap"):
         return "bubblewrap"
     return None
+
+
+def problem(workdir: pathlib.Path) -> str:
+    """Why commands cannot run in a sandbox on this system; empty when they can. It runs one."""
+    if platform_sandbox() is None:
+        return "no sandbox on this system (sandbox-exec on macOS, bwrap on Linux). Install one"
+    with tempfile.TemporaryDirectory(prefix="h2609-") as tmp:
+        try:
+            done = Sandbox(workdir, tmp).run("true", timeout=20)
+        except (SandboxError, OSError, subprocess.TimeoutExpired) as error:
+            return f"the sandbox does not start: {error}. Repair it"
+    if done.returncode == 0:
+        return ""
+    return f"the sandbox does not start: {done.stderr.strip()[:300] or f'exit {done.returncode}'}. Repair it"
 
 
 def environment(names=()) -> dict[str, str]:

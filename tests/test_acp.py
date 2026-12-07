@@ -68,7 +68,8 @@ class Workdir(unittest.TestCase):
         reader = iter(to_server.get, None)
         writer = type("Writer", (), {"write": staticmethod(from_server.put), "flush": staticmethod(lambda: None)})
         model = ScriptedModel(list(script))
-        server = acp.AcpServer(lambda cwd, ask: build_agent(model, cwd, mode=mode, ask=ask, sandbox=False, **options),
+        server = acp.AcpServer(lambda cwd, ask, go_on: build_agent(model, cwd, mode=mode, ask=ask, ask_continue=go_on,
+                                                                   sandbox=False, **options),
                                reader, writer)
         thread = threading.Thread(target=server.serve, daemon=True)
         thread.start()
