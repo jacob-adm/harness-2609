@@ -9,7 +9,7 @@ from typing import Callable
 from .compaction import estimate_tokens
 from .context import ContextFiles
 from .policies import Policy, StopRun
-from .provider import ContextOverflow, Model, Response, text
+from .provider import ContextOverflow, MalformedResponse, Model, Response, text
 from .tools import Tool, exit_status, truncate
 from .untrusted import wrap
 
@@ -84,7 +84,16 @@ class Agent:
                 for policy in self.policies:
                     policy.before_turn(self)
                 # Read every turn: a search may have added tools since the last request.
-                response = self._complete([t.schema for t in self.tools.values()])
+                try:
+                    response = self._complete([t.schema for t in self.tools.values()])
+                except MalformedResponse as error:
+                    self.turns += 1
+                    self.malformed_streak += 1
+                    self.messages.append({"role": "user", "content": [text(
+                        "Your last tool call was not run: it was not valid JSON. Send it again with valid "
+                        "JSON arguments. The model server's message follows.\n"
+                        + wrap(truncate(str(error), 4000), "model-server"))]})
+                    continue
                 self.turns += 1
                 self.cost += response.cost
                 self.context_tokens = (response.input_tokens + response.output_tokens

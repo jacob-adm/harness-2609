@@ -74,7 +74,7 @@ deleting a mapped test fails the suite and names the row.
 | R16.1 | "Do not build a vector-embedding retrieval layer for code." | REQ-17 | pyproject.toml | test_harness.Dependencies.test_req17_req30_* |
 | R17.1 | "Do not wrap every upstream SaaS API as a 1-to-1 tool." | REQ-08 | h2609/tools.py, h2609/mcp.py | test_mcp.NoServiceTools.test_req08_* |
 | R18.1 | "Do not over-engineer stuck detection" | REQ-31 | h2609/policies.py | test_caps_check.Caps.test_req31_the_assembled_agent_has_every_cap_and_nothing_heavier |
-| R18.2 | "do ship the cheap caps" | REQ-31 | h2609/policies.py | test_caps_check.Caps.test_req31_*, test_harness.Loop.test_req02_turn_cap_and_cost_cap_are_policies |
+| R18.2 | "do ship the cheap caps" | REQ-31 | h2609/policies.py | test_caps_check.Caps.test_req31_*, test_models_memory.GenericAdapter.test_req31_*, test_harness.Loop.test_req02_turn_cap_and_cost_cap_are_policies |
 | MVH.1 | "linear loop (Mini-SWE-Agent)" | REQ-01 | h2609/loop.py | test_harness.Loop.test_req01_* |
 | MVH.2 | "middleware-style policies (Mistral Vibe)" | REQ-02 | h2609/policies.py | test_harness.Loop.test_req02_* |
 | MVH.3 | "four-tool surface (bash, read, write, search_replace)" | REQ-05 | h2609/tools.py | test_harness.Tools.test_req05_the_builtin_tools_are_exactly_four |

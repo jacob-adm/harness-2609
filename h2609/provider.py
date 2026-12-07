@@ -16,6 +16,10 @@ class ContextOverflow(Exception):
     """The request was larger than the model's context window."""
 
 
+class MalformedResponse(Exception):
+    """The model wrote a tool call that its server could not parse, so there is no response."""
+
+
 @dataclass
 class Response:
     content: list[dict]

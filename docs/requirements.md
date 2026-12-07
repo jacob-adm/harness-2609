@@ -199,7 +199,7 @@ open.
 | REQ-28 | `tests/test_mcp.py` `Client.test_req28_*` | passing |
 | REQ-29 | `tests/test_skills_deferred.py` `Trust.test_req29_*` | passing |
 | REQ-30 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
-| REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`; turn and cost caps in `tests/test_harness.py` | passing |
+| REQ-31 | `tests/test_caps_check.py` `Caps.test_req31_*`, `tests/test_models_memory.py` `GenericAdapter.test_req31_*`; turn and cost caps in `tests/test_harness.py` | passing |
 | REQ-32 | `tests/test_caps_check.py` `FinishCheck.test_req32_*` | passing |
 | REQ-33 | `tests/test_caps_check.py` `Markers.test_req33_*` | passing |
 | REQ-34 | `tests/test_policy.py` `CommandReader.*` | passing |
@@ -254,6 +254,9 @@ Limits of the sandbox and log rows:
 
 Limits of the caps, finish check and marker rows:
 
+- REQ-31: a tool call the model server itself cannot parse is reported to the model and counted as
+  malformed. This is recognised by the text of Ollama's answer ("error parsing tool call"). Another
+  server's wording for the same fault ends the run as a provider error.
 - REQ-31: the identical-call check acts before the next model call, so the third identical call
   has already run when it fires. A call counts as malformed when it names no tool or its arguments
   have a missing name, an unknown name or a wrong type; a response cut short by the output limit
