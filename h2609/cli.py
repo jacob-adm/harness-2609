@@ -73,12 +73,13 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
                 user_dir: pathlib.Path | None = None, mode: str = "default", ask=None,
                 sandbox: bool = True, log: ActionLog | None = None, max_seconds: float = 1800.0,
                 check: str | None = None, ask_continue=None, external: dict | None = None,
-                servers: list | None = None) -> Agent:
+                servers: list | None = None, pass_env=()) -> Agent:
     """Assemble an agent. The sandbox is on unless the caller turns it off."""
     context = ContextFiles(cwd, user_dir)
     compaction = Compaction()
     policy = build_policy(cwd, mode, user_dir, ask, sandboxed=sandbox)
-    box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox, read_only=mode == "plan")
+    box = Sandbox(cwd, tempfile.mkdtemp(prefix="h2609-"), enabled=sandbox, read_only=mode == "plan",
+                  pass_env=tuple(pass_env))
     tools = builtin_tools(cwd, box, policy.network_allowed,
                           edit_match=getattr(model, "info", {}).get("edit_match", "exact"))
     if user_dir is not None:   # proposals need somewhere outside the work tree to wait for review
@@ -118,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verify-log", metavar="FILE", help="check a run's action log and exit")
     parser.add_argument("--acp", action="store_true",
                         help="serve the Agent Client Protocol on standard input and output")
+    parser.add_argument("--pass-env", action="append", default=[], metavar="NAME",
+                        help="let commands see this environment variable (repeat for more)")
     parser.add_argument("--no-sandbox", action="store_true",
                         help="run commands without the operating system's sandbox")
     parser.add_argument("--model", help="model id from the model data (default: its default)")
@@ -205,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
         def make_agent(cwd, ask):
             return build_agent(model, cwd, args.max_turns, args.max_cost, user_dir, args.mode, ask,
                                sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
-                               check=args.check, external=external, servers=servers)
+                               check=args.check, external=external, servers=servers, pass_env=args.pass_env)
         try:
             AcpServer(make_agent).serve()
         finally:
@@ -216,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
                         user_dir, args.mode,
                         (lambda tool, a: ask_at_terminal(tool, a, agent.tools)) if sys.stdin.isatty() else None,
                         sandbox=not args.no_sandbox, log=log, max_seconds=args.max_seconds,
-                        check=args.check, external=external, servers=servers,
+                        check=args.check, external=external, servers=servers, pass_env=args.pass_env,
                         ask_continue=ask_to_continue if args.mode == "default" and sys.stdin.isatty() else None)
     try:
         result = agent.run(args.task)

@@ -185,7 +185,7 @@ open.
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*` | passing |
 | REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*`, `tests/test_question.py` `AtATerminal.test_req18_*` | passing |
 | REQ-19 | `tests/test_policy.py` `Scopes.*` | passing |
-| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*` | passing on macOS and Linux |
+| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*`; `tests/test_secrets.py` `Secrets.test_req20_*`, `FromTheCommandLine.test_req20_*` | passing on macOS and Linux |
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*` | passing |
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*` | passing |
 | REQ-23 | `tests/test_policy.py` `Floor.test_req23_*` | passing |
@@ -249,8 +249,13 @@ Limits of the sandbox and log rows:
   Ubuntu 24.04). [What was tested](testing.md) says how.
 - macOS: `sandbox-exec` ships with the system and Apple marks it deprecated. The sandbox depends
   on it.
-- Reads are not confined, except for a fixed list of credential directories (`h2609/sandbox.py`).
-  A command can read other files the user can read.
+- Reads are not confined, except for a fixed list of credential paths (`h2609/sandbox.py`).
+  A command can read other files the user can read, shell profiles and `.env` files included.
+- Commands get a fixed list of environment variables (`h2609/sandbox.py`) and those named with
+  `--pass-env`, with `--no-sandbox` too. On macOS a program in the sandbox can still read the
+  environment of the user's other processes, the harness among them, through a system call that
+  Seatbelt does not filter by name. MCP servers are the user's own programs and get the whole
+  environment.
 - The network is granted to a whole `bash` call or not at all. Once granted, the command can reach
   any host: there is no filtering by host.
 - The file tools run in the harness process. They are held to the same limits by a check on the

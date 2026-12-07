@@ -20,7 +20,12 @@ import sys
 from dataclasses import dataclass
 
 CREDENTIALS = ("~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.config/anthropic", "~/.config/gh",
-               "~/.config/gcloud", "~/.docker/config.json", "~/.kube")
+               "~/.config/gcloud", "~/.docker/config.json", "~/.kube", "~/.azure", "~/.git-credentials",
+               "~/.config/git/credentials", "~/.pypirc", "~/.cargo/credentials.toml", "~/.config/h2609/mcp.json")
+# The variables a command gets, with every LC_ one. Any other may hold a secret, so the user has to name it.
+ENVIRONMENT = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TERM", "COLORTERM", "TZ", "TMPDIR", "CI",
+               "PYTHONPATH", "VIRTUAL_ENV", "CONDA_PREFIX", "PYENV_ROOT", "NVM_DIR", "JAVA_HOME", "GOPATH", "GOROOT",
+               "CARGO_HOME", "RUSTUP_HOME", "SDKROOT", "DEVELOPER_DIR")
 DEVICES = ("/dev/null", "/dev/tty", "/dev/stdout", "/dev/stderr", "/dev/dtracehelper")
 
 
@@ -35,6 +40,11 @@ def platform_sandbox() -> str | None:
     if sys.platform.startswith("linux") and shutil.which("bwrap"):
         return "bubblewrap"
     return None
+
+
+def environment(names=()) -> dict[str, str]:
+    """The environment for a command: ordinary variables and the ones named."""
+    return {k: v for k, v in os.environ.items() if k in ENVIRONMENT or k.startswith("LC_") or k in names}
 
 
 def run_command(argv: list[str], timeout: float, **options) -> subprocess.CompletedProcess:
@@ -67,6 +77,7 @@ class Sandbox:
     tmpdir: pathlib.Path
     enabled: bool = True
     read_only: bool = False   # the work tree cannot be written
+    pass_env: tuple[str, ...] = ()   # variables commands get besides the ordinary ones
 
     def __post_init__(self):
         self.workdir = pathlib.Path(self.workdir).resolve()
@@ -123,4 +134,5 @@ class Sandbox:
 
     def run(self, command: str, network: bool = False, timeout: float = 120) -> subprocess.CompletedProcess:
         argv = self.argv(command, network) if self.enabled else ["/bin/sh", "-c", command]
-        return run_command(argv, timeout, cwd=self.workdir, env={**os.environ, "TMPDIR": str(self.tmpdir)})
+        return run_command(argv, timeout, cwd=self.workdir,
+                           env={**environment(self.pass_env), "TMPDIR": str(self.tmpdir)})
