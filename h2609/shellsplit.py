@@ -12,6 +12,9 @@ import shlex
 
 SEPARATOR = re.compile(r"[;|&()]+")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=")
+# A redirection that writes no file: to /dev/null, or from one descriptor to another. A digit before
+# it is part of it only at the start of a word.
+NO_FILE = re.compile(r"(?:(?:(?<![^\s;|&()])\d|&)?>>?[ \t]*/dev/null|(?:(?<![^\s;|&()])\d)?>&\d)(?=[\s;|&()<>]|$)")
 KEYWORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "for", "in",
             "case", "esac", "select", "function", "{", "}", "!", "time", "[[", "]]"}
 PREFIXES = {"sudo", "doas", "env", "nohup", "nice", "command", "exec", "xargs", "builtin", "timeout"}
@@ -88,6 +91,10 @@ def _lift(text: str) -> tuple[str, list[str]]:
             out.append(PLACEHOLDER)
             i = end + 1
             continue
+        elif not quote and (dropped := NO_FILE.match(text, i)):
+            out.append(" ")
+            i = dropped.end()
+            continue
         elif c == "\n" and not quote:
             c = ";"
         elif text.startswith("<<", i) and not quote and not text.startswith("<<<", i):
@@ -103,7 +110,8 @@ def split(command: str, _depth: int = 0) -> list[list[str]]:
     """The simple commands in ``command``, each as its list of words.
 
     Redirections stay in the word list (``>`` and the file name after it), so a
-    pattern can tell ``echo hi`` from ``echo hi > file``. Variable assignments are
+    pattern can tell ``echo hi`` from ``echo hi > file``; those that write no file
+    (``2>&1``, ``> /dev/null``) are dropped. Variable assignments are
     listed as a command of their own: ``PATH=. ls`` is not the same as ``ls``.
     """
     if _depth > 8:
