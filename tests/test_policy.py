@@ -52,6 +52,13 @@ class CommandReader(unittest.TestCase):
         for line in ("rm -r\\\nf /", "rm $'-rf' /"):
             self.assertEqual(bash(policy("bypass"), line).effect, "deny", line)
 
+    def test_req34_redirections_that_write_no_file_are_dropped(self):
+        self.assertEqual(shellsplit.split("a 2>/dev/null; b 2>&1 | c >>/dev/null 2>&1"), [["a"], ["b"], ["c"]])
+        self.assertEqual(shellsplit.split("a 2 >/dev/null"), [["a", "2"]])     # the 2 is an argument here
+        self.assertEqual(shellsplit.split("a2>/dev/null b"), [["a2", "b"]])
+        self.assertEqual(shellsplit.split("a '2>/dev/null'"), [["a", "2>/dev/null"]])
+        self.assertEqual(shellsplit.split("rm -rf />/dev/null"), [["rm", "-rf", "/"]])
+
     def test_redirections_stay_in_the_words(self):
         self.assertEqual(shellsplit.split("echo hi > out.txt"), [["echo", "hi", ">", "out.txt"]])
 
@@ -264,6 +271,27 @@ class PolicyFile(unittest.TestCase):
         for fields in ("tool = 'bash'\neffect = 'deny'", "effect = 'allow'", "tool = 'write_file'\neffect = 'allow'"):
             with self.subTest(fields=fields), self.assertRaisesRegex(PolicyError, "sandbox needs an allow rule for bash"):
                 load_rules(self.write(f"[[rule]]\nid = 'x'\nsandbox = true\n{fields}\n"))
+
+
+    def test_req22_harmless_additions_do_not_change_the_decision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp) / "work"
+            (work / "sub").mkdir(parents=True)
+            p = Policy(RULES, sandboxed=True, workdir=work)
+            recorded = (   # as Claude Haiku 5.5 wrote them
+                f"cd {work} && PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q 2>&1 | tail -60",
+                f"cd {work} && python3 -m pytest -q 2>&1 || python3 -m unittest -v test_shop 2>&1",
+                f"cd {work} && ls -la && (cat package.json 2>/dev/null; cat Makefile 2>/dev/null | head -50)")
+            for line in (*recorded, "cd . && pytest", "ls >/dev/null 2>&1", "pytest &>/dev/null", "ls 2> /dev/null; pwd"):
+                with self.subTest(line=line):
+                    self.assertEqual(bash(p, line).effect, "allow")
+            self.assertEqual(bash(p, f"cd {work} && pytest").rule, "test-pytest")
+            for line in (f"cd {work}/sub && pytest", "cd .. && pytest", "cd && pytest", "cd $HOME && pytest", f"cd {work} > x",
+                         f"cd {work}; python3 run.py", "ls 2>/dev/null/x", "ls 2>errors.txt", "ls >/dev/null > x",
+                         'ls > "/dev/null"x', "ls >&x", "PYTHONDONTWRITEBYTECODE=1 PATH=. pytest", "PYTHONPATH=x pytest",
+                         "PYTHONUNBUFFERED=$(python3 run.py) pytest", "pytest -p plugin", "pytest -p no:x --basetemp=src"):
+                with self.subTest(line=line):
+                    self.assertEqual(bash(p, line).effect, "ask")
 
 
 class Floor(unittest.TestCase):

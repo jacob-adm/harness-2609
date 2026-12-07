@@ -219,8 +219,9 @@ Limits of the policy rows, which the tests do not hide:
   fixed list of wrappers. A here-document, `eval`, `source` and a command word computed at run
   time are reported as unreadable: asked about in default mode, refused in plan and bypass
   mode. So is text in `$'...'` or `$"..."`. In bypass mode this refuses some harmless commands.
-  A variable assignment (`PATH=. ls`) is judged like a command of its own; no built-in rule allows
-  one, so it is asked about in default mode and refused in plan mode.
+  A variable assignment (`PATH=. ls`) is judged like a command of its own; the built-in rules allow
+  only a few that change what a program prints or caches. Redirections that write no file (`2>&1`,
+  `> /dev/null`) are dropped before rules are matched, and `cd` to the work tree itself is not judged.
 - REQ-18: in plan mode the sandbox makes the work tree read-only, so a command the rules wrongly
   allow cannot change it. With `--no-sandbox` plan mode relies on the rules alone. A finish check
   (REQ-32) in plan mode cannot write to the work tree either. The rules for
@@ -233,7 +234,7 @@ Limits of the policy rows, which the tests do not hide:
   without a question, in default mode and only when commands run in the sandbox. The sandbox
   confines that code, not the rule. It can change or delete anything in the work tree, including
   `.git`, and its output goes to the model. The rules list the options they accept; a test command
-  with another option, a variable assignment or a `cd` before it is asked about, or refused when
+  with another option, another variable or a `cd` to another directory before it is asked about, or refused when
   nobody can be asked. File writes are still refused in an unattended default run.
 - REQ-22: rules come from the built-in file and one user file. A policy file inside the project
   is not read, because a repository could then grant itself permissions.

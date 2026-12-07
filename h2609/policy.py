@@ -181,12 +181,17 @@ class Policy:
         """Session rules can allow, ask or deny. They are never floor rules and cannot lift one."""
         self._session.append(replace(rule, floor=False, level="session"))
 
+    def _changes_nothing(self, unit: Unit) -> bool:
+        """Whether a command is ``cd`` to the work tree, where every command starts anyway."""
+        return (unit.words is not None and len(unit.words) == 2 and unit.words[0] == "cd"
+                and (self._workdir / unit.words[1]).resolve() == self._workdir.resolve())
+
     def network_allowed(self, command: str) -> bool:
         """Whether a bash command may use the network: every simple command in it must match
         a rule that grants the network. An unreadable command never gets it."""
         units, unreadable = units_for("bash", {"command": command}, self._workdir)
         grants = [r for r in (*self._session, *self._rules) if r.network]
-        commands = units[1:]
+        commands = [u for u in units[1:] if not self._changes_nothing(u)]
         return bool(commands) and not unreadable and all(
             any(r.matches("bash", unit) for r in grants) for unit in commands)
 
@@ -209,7 +214,7 @@ class Policy:
         for rule in rules:
             if rule.raw is not None and rule.effect == "deny" and rule.matches(tool, units[0]):
                 return Decision("deny", rule.id, rule.reason)
-        judged = units[1:] if tool == "bash" else units
+        judged = [u for u in units[1:] if not self._changes_nothing(u)] if tool == "bash" else units
         verdicts = [self._judge(tool, unit, rules) for unit in judged]
         for effect in ("deny", "ask"):
             for verdict in verdicts:
