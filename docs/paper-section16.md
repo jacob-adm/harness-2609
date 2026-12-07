@@ -10,7 +10,7 @@ The paper is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4
 was extracted from the v1 PDF (SHA-256
 e81b5a4855adda8cc5e46db0a05cd69e0d0d542bd49cec6b157c17e6001395d7) with `pdftotext -layout`.
 Changes: line breaks and page numbers removed, words split across lines rejoined, Markdown
-headings added. Listing 3 is not reproduced. No words were changed. The PDF is the authority.
+headings added. The code of Listing 3 is not reproduced, only its caption. No other words were changed. The PDF is the authority.
 
 [The paper map](paper-map.md) quotes from this file, and a test checks that every quotation is
 found here word for word.
@@ -76,3 +76,9 @@ Recommendation 18. Do not over-engineer stuck detection—but do ship the cheap 
 ## 16.10 A Minimum Viable Harness
 
 As a concrete starting point, Listing 3 sketches a minimum viable harness in ∼90 lines of Python, combining the patterns recommended above: linear loop (Mini-SWE-Agent), middleware-style policies (Mistral Vibe), four-tool surface (bash, read, write, search_replace), hierarchical Markdown context auto-discovery (all four provider-native systems), and threshold compaction (Claude Code/Gemini CLI/Mistral Vibe). It is not a drop-in library; it is a scaffold to be copied and specialized.
+
+[Listing 3: A minimum viable harness, ∼90 LoC Python. Illustrative scaffold, not production code. Not reproduced here.]
+
+The scaffold above deliberately omits features for which our corpus shows divergence: sandbox (Recommendations 9–10 are deployment-specific), multi-agent (Recommendation 12 defers it), MCP/Skills (Recommendation 14 is extensibility, not core). Start here, measure [17], add the minimum that your observed failure modes demand.
+
+Observation 13. The 90-line minimum viable agent in Listing 3 implements 10 of the 18 recommendations directly and is compatible with the remaining eight. It does so with no framework dependencies, no RAG, no vector store, no multi-agent orchestration, and no sandbox, which lines up with the twin absences (Observation 9) and the “start simple” principle of [16]. We conjecture, without proof, that this scaffold running on a frontier model would match Mini-SWE-Agent’s SWE-Bench numbers, and that moving beyond those numbers is primarily a model-capability question (Observation 1) rather than a scaffold question.

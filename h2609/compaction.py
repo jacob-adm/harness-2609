@@ -15,8 +15,8 @@ SUMMARY_SYSTEM = (
     "Keep decisions made, files changed, commands that mattered and their outcome, and anything "
     "unresolved. Do not drop a point from the summary so far unless the new transcript supersedes it."
 )
-# Thinking blocks are valid only in the unedited conversation that produced them,
-# so they cannot be kept once earlier messages are replaced by a summary.
+# Thinking blocks belong to the conversation that produced them. Once a summary replaces earlier
+# messages they are left out; whether the provider would still accept them was not tested.
 THINKING = ("thinking", "redacted_thinking")
 
 

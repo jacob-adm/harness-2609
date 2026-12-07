@@ -1,0 +1,84 @@
+# Review
+
+Reviewers who did not write the code were asked to prove its claims wrong. This document lists what
+they found and what became of it.
+
+**The reviewers were AI agents (Claude), as was the author of most of the code. No person outside the
+project has reviewed it, and no independent security test has been done.**
+
+## First pass
+
+Three reviewers worked on commit `20c9f78`, each in a copy of its own and without the others' reports.
+
+| Reviewer | Task | How far it got |
+|---|---|---|
+| Paper | Check the map, requirements and deviations against the paper | Reported 19 findings. Its shell was blocked partway by a fault outside this project, so some checks are by reading only. It did not test the policy, sandbox, MCP, skills and editor code by breaking them. |
+| Claims | Check every sentence of the README and documents against code, tests and results | Reported 23 findings. Blocked by the same fault, so most are by reading. It did not run every command of the README, and did not check the claims about the other two harnesses against their sources. |
+| Security | Attack the policy, sandbox, permission question, skills, MCP and log | **Not done.** The model's own safety filter stopped the reviewer before its first test. It had only read the code, and reported four outdated or incomplete statements in the limits. |
+
+Findings about behaviour were reproduced before they were fixed, mostly as a test that failed on the old
+code. Findings about documents were checked against the code, the paper or the results.
+
+### Fixed in the code
+
+| Finding | What changed |
+|---|---|
+| Commands got the whole environment, so `printenv` showed API keys to the model, in plan mode too. The MCP configuration could be read with `cat`. | Commands get a fixed list of variables and those named with `--pass-env`. More credential files cannot be read. One route stays open on macOS and is a stated limit (REQ-20). |
+| In a session with several tasks, compaction kept the first task word for word and not the current one. | Both are kept. |
+| A nested context file removed by compaction was never given again. | It is given again when its directory is touched. |
+| An answer cut off at the end of the context window was taken for the final answer. | The conversation is compacted and the model goes on. |
+| Malformed calls were not logged, although the documents said every call is. | They are logged as refused. So is a call whose permission question fails. |
+| All editor sessions shared one log, with no way to tell them apart, and its final hash was never printed. | Each session has its own log. The hashes are printed when the server ends. |
+| In an editor, a model that repeated itself was stopped without a question. | The person is asked. |
+| The compaction buffer was called a configured number and could not be configured. On a small window it is a quarter. | It can be set per model. The smaller default is stated (REQ-13). |
+| Cache breakpoints were in the code, not in the model data. | They are in the model data. |
+| The credential list was in the code, not in a data file. | It is in `sandbox_limits.toml`, with the list of variables. |
+| The floor missed `rm -rf $HOME/*`, `rm -rf //`, a home directory by its path and `find / -delete`. | It refuses them. What it does not cover is stated (REQ-23). |
+| A wrong policy file gave a traceback, after MCP servers had been started. | The harness does not start and gives the reason. |
+| On Linux an installed `bwrap` counted as a sandbox even where it cannot start. | The harness runs one command in the sandbox before it starts. |
+| Temporary directories were left behind. | They are removed at the end. |
+
+### Tests and live checks that proved too little
+
+| Finding | What changed |
+|---|---|
+| The test for banned frameworks missed `langchain_core`, `google.adk` and imports inside functions. | It reads the syntax tree, and has a test of its own with ten such imports. |
+| The test for "near the top of the system prompt" checked only the order. | It checks the position. The first repair had the same fault, which showed when the behaviour was broken on purpose. |
+| No test failed when cache breakpoints were removed. | One does. |
+| The test named for ripgrep, glob and traversal tested none of them. | A new test runs each. |
+| No test had a tool-wide rule that allows. | One does. |
+| The live scenario for the sandbox met only the path check of the file tool. | A second scenario uses a shell command. |
+| The live scenarios for skills, MCP tools and the editor protocol could pass with the control broken, and none needed `search_replace`. | Their checks are stricter and there is a scenario for `search_replace`. [Testing](testing.md) says which results come from which checks. |
+
+### Corrected in the documents
+
+| Finding | What changed |
+|---|---|
+| The "word for word" copy of Section 16 ended before its last two paragraphs. | They are there, and the map answers them. One sentence is not followed, which is a new stated deviation. |
+| The map left out seven prescriptive phrases of R1, R5, R9, R10, R14, R16 and R17. | They have rows. |
+| The comparison listed fewer caps for Mini-SWE-Agent than the paper does. | Corrected. |
+| The comparison said that Pi has no finish check, which had not been examined, and that every requirement has a test that fails when it is not met. | Both claims are gone. |
+| The raw records of the comparison, and part of those of the symbol search and the skill scan, are not in the repository. | Each document says so. |
+| "The model seldom used" the symbol search prototype: true for callers, false for definitions. | Corrected. |
+| The limits said that the sandbox and the MCP client were not built and that no editor had been tried. They contradicted themselves on cut-off responses. | Corrected. |
+| Plan mode was listed as a turn policy. | It is not one, and the notes say so. |
+| The floor for SSH and policy files was said to hold in every mode. | It holds for the file tools; the README says so. |
+| The README did not say what the model provider receives, what the log holds, that the cost cap needs prices and can be passed by one turn, that another model may answer after a refusal, that Windows is not supported, or what Ubuntu 24.04 needs. | It does. |
+| The reason for dropping thinking blocks was stated as a fact and had not been tested. | It says so. |
+| The limit on unmarked text named only context files. | It names loaded skills and MCP server instructions too. |
+
+### Stated as limits, not changed
+
+- A `bash` command that touches a directory does not surface its context file; only the file tools do.
+- The check for repeated calls compares whole turns, so the same call made several times in one response
+  counts once.
+- Merge commits name the project's private tickets.
+- `instructions-in-a-file` shows what a model did, not that the markers caused it.
+
+## What has not been reviewed
+
+- The safety controls have had no independent attack. The evidence for them is the project's own tests,
+  live scenarios and the faults found while building it.
+- `skillscan.py`, `fuzzy.py` and `shellsplit.py` were not read by the paper reviewer. The security reviewer
+  read the first and the last without testing them.
+- Nobody reviewed the Linux sandbox other than through the project's tests.

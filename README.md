@@ -6,8 +6,10 @@ with each recommendation traced to a requirement and a test.
 
 **Status: early.** All 34 requirements derived from the paper have a passing acceptance test
 (the trace, with the limits of each, is in [the requirements](docs/requirements.md#trace)). Four
-recommendations are adopted with a stated deviation. The harness has been run on a handful of
-small tasks only: nothing here measures how well it solves real ones.
+recommendations are adopted with a stated deviation. The harness has been run on small tasks only:
+nothing here measures how well it solves real ones. It runs on macOS and Linux, not on Windows; the
+runs with live models were on macOS. [The review](docs/review.md) lists what reviewers found and what
+has not been reviewed: no independent security test has been done.
 
 ```
 pip install -e .
@@ -17,7 +19,7 @@ h2609 "The test in test_calc.py fails. Fix the bug and confirm the test passes."
 Model calls go to the Anthropic API through its Python client, which finds an API key in the
 environment or the sign-in of the `ant` command-line tool. The default model and its limits are
 in `h2609/models.json`. Runs stop at 50 turns or a cost of 5.00 unless `--max-turns` or
-`--max-cost` say otherwise.
+`--max-cost` say otherwise. Costs are in US dollars and are computed from the prices in that file.
 
 ## Models
 
@@ -31,7 +33,12 @@ that speaks the OpenAI chat-completions protocol, put an entry in `~/.config/h26
 ```
 
 Then run `h2609 --model my-local-model "..."`. `api_key_env` names an environment variable that
-holds a key, if the server needs one.
+holds a key, if the server needs one. `input_per_mtok` and `output_per_mtok` are its prices per million
+tokens; without them a run costs nothing and the cost cap never acts. `compaction_buffer` is how many
+tokens to keep free before the conversation is compacted.
+
+The default model's entry has `refusal_fallback` on: if the model declines a request, the vendor's
+service may answer with another model.
 
 Edits need an exact, unique match. Weaker models often get the whitespace wrong; add
 `"edit_match": "fuzzy"` to a model's entry to let `search_replace` ignore whitespace when an exact
@@ -91,8 +98,8 @@ discards it.
 ## Caps and the finish check
 
 A run stops at 50 turns, a cost of 5.00, 30 minutes, three malformed, empty or cut-off responses
-in a row, or the same tool call three times in a row (in default mode at a terminal it asks before
-stopping).
+in a row, or the same tool calls in three turns in a row (in default mode it asks before stopping, at a
+terminal or in an editor). Caps are checked between turns, so a run can end above its cost by one turn.
 `--max-turns`, `--max-cost` and `--max-seconds` change the first three.
 
 `--check COMMAND` names a command the harness runs itself after the model's final answer. The run
@@ -109,10 +116,11 @@ marker inside the output is neutralised.
 ## Sandbox and log
 
 Commands run inside the operating system's sandbox, on by default: Seatbelt on macOS, Bubblewrap
-on Linux (`bwrap` must be installed). A command can write only to the work tree and a temporary
-directory, cannot read the credential paths listed in `h2609/sandbox.py`, and has no network
-unless a rule with `network = true` matches every command in the line. If no sandbox is available
-the harness refuses to start; `--no-sandbox` runs commands unconfined.
+on Linux (`bwrap` must be installed, and allowed to create user namespaces: Ubuntu 24.04 needs
+`sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or a profile for `bwrap`). A command can write only to the work tree and a temporary
+directory, cannot read the credential paths listed in `h2609/sandbox_limits.toml`, and has no network
+unless a rule with `network = true` matches every command in the line. If the sandbox is missing or
+does not start, neither does the harness; `--no-sandbox` runs commands unconfined.
 
 **What the model provider receives.** The task, the context files, every file the model reads and
 the output of every command go to the provider of the model you choose. Reading is allowed without
@@ -122,7 +130,9 @@ another file, such as a shell profile or a `.env`, can be read and would be sent
 
 Every tool call is written to a log under `~/.local/state/h2609/runs/`, allowed or refused, with
 the rule that decided it. Each entry carries the hash of the one before. The run prints the log's
-path and final hash, and `h2609 --verify-log FILE` checks the chain.
+path and final hash, and `h2609 --verify-log FILE` checks the chain. In an editor each session has its
+own log, and the hashes are printed to standard error when the server ends. The log holds the arguments
+of each call in plain text, up to 2,000 characters of each, so treat it like the files you work on.
 
 The limits of both are listed at the end of [the requirements](docs/requirements.md).
 
@@ -140,7 +150,8 @@ Rules are data in [`h2609/default_policy.toml`](h2609/default_policy.toml), plus
 `~/.config/h2609/policy.toml`. Every rule with a pattern carries examples that must match and
 examples that must not; the harness refuses to start if an example disagrees with its rule. Floor
 rules (recursive delete of system or home directories, disk tools, elevated privileges, piping
-into a shell, force push, power commands, SSH and policy files) hold in every mode.
+into a shell, force push, power commands) hold in every mode. So do those for SSH and policy files, but
+only for the file tools: for commands the sandbox protects them, and `--no-sandbox` does not.
 
 In default mode the common test commands (`unittest`, `pytest`, `npm test`, `node --test`,
 `go test`, `cargo test`, `make test`) run without a question, so an unattended run can check a
@@ -169,6 +180,7 @@ is asked about in default mode and refused in the other two.
 - [Paper map](docs/paper-map.md): each recommendation of Section 16, clause by clause, quoted
   word for word next to the code and tests that answer it. A test checks the quotations against
   [the verbatim text](docs/paper-section16.md) and checks that every named file and test exists.
+- [Review](docs/review.md): what reviewers who did not write the code found, and what became of it.
 - [Testing](docs/testing.md): the systems, faults and live scenarios the harness was tested with,
   and what that found.
 - [Symbol search test](docs/symbol-search.md): why there is no tree-sitter tool, with the numbers.
@@ -185,7 +197,7 @@ The recommendations are from:
 > [arXiv:2609.00006v1](https://arxiv.org/abs/2609.00006), July 2026.
 > Licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-This project quotes Section 16 word for word in docs/paper-section16.md, paraphrases the
+This project quotes Section 16, except the code of Listing 3, word for word in docs/paper-section16.md, paraphrases the
 recommendations in its requirements and adapts the paper's Listing 3. It is an
 independent implementation, not affiliated with or endorsed by the authors. Errors in reading the
 paper are this project's own.

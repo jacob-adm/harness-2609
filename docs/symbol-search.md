@@ -38,11 +38,14 @@ Two rules were used, each set before the runs it judged.
    3 and 7. Not met, so the prototype was dropped.
 
 The prototype itself was accurate. It agreed with `ast` on 859 of the 860 function names in the two
-packages, and the other had more calls than its listing limit. The model seldom used it: in 2 of
-the 9 caller runs, and neither was right. The three caller answers that were right did not use it.
+packages, and the other had more calls than its listing limit. The model used it in all 9
+definition runs, but in only 2 of the 9 caller runs, and neither was right. The three caller answers that were right did not use it.
 
 ## Limits
 
+- The repository holds the results but not the answers themselves, the prototype or its comparison with
+  `ast`. The count of one wrong answer in run 1 and none in run 2, and the 859 of 860, cannot be checked
+  from it.
 - One small open model. A stronger model may use such a tool well, or may not need it.
 - Nine runs per cell. The difference between 0, 1 and 3 right is too small to read as a trend.
 - Run 3 differs from run 2 in two ways, the second fix and the prototype.
