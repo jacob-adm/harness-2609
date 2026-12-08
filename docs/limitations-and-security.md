@@ -11,7 +11,8 @@ and no person has tested them ([review](review.md)).
   allowed it by an answer or a rule.
 - The file tools cannot open the credential paths, in any mode.
 - `--no-sandbox` takes away the first of these and `--mode bypass` the second. With both, only the
-  floor rules are left, and they can be evaded. Use that in a throwaway machine or container.
+  third point and the floor rules are left. The floor rules can be evaded, and a command can read
+  the credential paths. Use that in a throwaway machine or container.
 
 ## The sandbox
 
@@ -28,10 +29,11 @@ that holds credential paths or the harness's own rules and logs.
 
 The task, the context files, every file the model reads and the output of every command go to the
 provider of the model you choose. Reading is allowed without a question, outside the work tree too,
-except for the credential paths, the kept answers and the logs. With `--no-sandbox` these are closed
-to the file tools only, and a command that runs can read them. Commands get a short list of ordinary
-environment variables and not your API keys; `--pass-env NAME` adds one. A secret in another file,
-such as a shell profile or a `.env`, can be read and would be sent.
+except for the credential paths, the kept answers, the proposed facts and the logs. With
+`--no-sandbox` these are closed to the file tools only, and a command that runs can read them.
+Commands get a short list of ordinary environment variables and not your API keys; `--pass-env NAME`
+adds one. A secret in another file, such as a shell profile or a `.env`, can be read and would be
+sent.
 
 Output from tools is wrapped in `<untrusted-content>` markers before the model sees it, and a marker
 inside the output is neutralised. The markers do not stop a model from following instructions it
@@ -122,9 +124,9 @@ neither can commands in the sandbox.
   24.04). [What was tested](testing.md) says how.
 - macOS: `sandbox-exec` ships with the system and Apple marks it deprecated. The sandbox depends on
   it.
-- Reads are not confined, except for a fixed list of credential paths, the kept answers and the logs
-  (`h2609/sandbox_limits.toml`). A command can read other files the user can read, shell profiles
-  and `.env` files included.
+- Reads are not confined, except for a fixed list of credential paths, the kept answers, the
+  proposed facts and the logs (`h2609/sandbox_limits.toml`). A command can read other files the user
+  can read, shell profiles and `.env` files included.
 - Commands get a fixed list of environment variables (`h2609/sandbox_limits.toml`) and those named
   with `--pass-env`, with `--no-sandbox` too. On macOS a program in the sandbox can still read the
   environment of the user's other processes, the harness among them, through a system call that

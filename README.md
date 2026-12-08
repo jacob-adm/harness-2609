@@ -45,33 +45,30 @@ chained by hashes:
 - A model. The default is `claude-opus-5-5` from Anthropic, with an API key in `ANTHROPIC_API_KEY`
   or the sign-in of the `ant` command-line tool. A server that speaks the OpenAI chat-completions
   protocol, such as a local one, works too.
-- One Python dependency, `anthropic`, which pip installs.
+- One Python dependency, `anthropic`, which is installed with it.
 
 ## Install
 
-Install into a virtual environment. The Python of Homebrew, Debian and Ubuntu refuses to install
-packages for the whole system.
+Use [pipx](https://pipx.pypa.io). It gives the program an environment of its own and puts
+`h2609` on your `PATH`, so it also works while a project's environment is active.
+`brew install pipx` or `sudo apt install pipx` installs it, and `pipx ensurepath` sets up the
+`PATH`.
+
+From GitHub:
 
 ```
-python3 -m venv ~/.venvs/h2609
-. ~/.venvs/h2609/bin/activate
+pipx install git+https://github.com/jacob-adm/harness-2609
 ```
 
-Then from GitHub:
-
-```
-pip install git+https://github.com/jacob-adm/harness-2609
-```
-
-Or from a clone:
+From a clone:
 
 ```
 git clone https://github.com/jacob-adm/harness-2609
 cd harness-2609
-pip install .
+pipx install .
 ```
 
-Either way pip installs `h2609` as a console script. Check the install:
+In a virtual environment, `pip install` works in place of `pipx install`. Check the install:
 
 ```sh
 h2609 --version
@@ -131,7 +128,8 @@ In the directory of a project, let it look and change nothing:
 h2609 --mode plan "Explain how this project is tested."
 ```
 
-Fix something, with your project's own test command as the check:
+Fix something, with your project's own test command as the check. Commands use the `python3` that is
+first on your `PATH`, so activate the project's environment first if it has one:
 
 ```sh
 h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the bug."

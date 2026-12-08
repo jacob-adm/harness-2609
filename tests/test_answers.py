@@ -216,6 +216,10 @@ class Keeping(Kept):
         if platform_sandbox():
             box = Sandbox(self.work, self.work.parent / "tmp")
             self.assertEqual(box.run(f"cat '{log}'").stdout, "")
+            inbox = self.own / "memory-inbox.jsonl"
+            inbox.write_text("a fact from another project")
+            self.assertEqual(box.run(f"cat '{inbox}'").stdout, "")
+            self.assertRaises(PermissionError, box.check_read, inbox)
             model = ScriptedModel([Response([tool_use("a", "read_file", path=str(log))], "tool_use"), Response([text("done")])])
             build_agent(model, self.work, user_dir=self.own).run("task")
             shown = json.dumps(model.requests[1]["messages"][-1])

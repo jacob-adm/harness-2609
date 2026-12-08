@@ -69,7 +69,7 @@ h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the 
 | `~/.config/h2609/mcp.json` | MCP servers. |
 | `~/.config/h2609/skills/` | Skills that are trusted. |
 | `~/.config/h2609/trusted-skill-dirs.txt` | Directories trusted with `--skills-trust`. Delete a line to end the trust. |
-| `~/.config/h2609/released-skills.txt` | Skills released with `--skills-release`. Delete a line to end the release. |
+| `~/.config/h2609/released-skills.txt` | Hashes of the contents released with `--skills-release`. Delete the file to end all releases. |
 | `~/.config/h2609/AGENTS.md`, `CLAUDE.md` | Context for every project. |
 | `~/.config/h2609/answers/` | Kept answers. |
 | `~/.config/h2609/memory-inbox.jsonl` | Proposed facts. |

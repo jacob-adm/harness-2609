@@ -175,7 +175,7 @@ class Sandbox:
         """Holds without the sandbox too: it needs nothing from the operating system."""
         resolved = real_path(path)
         if any(_inside(_same(resolved), _same(c)) for c in self.credentials):
-            raise PermissionError(f"{resolved} is in a credential directory or the harness's own answers and logs")
+            raise PermissionError(f"{resolved} is in a credential directory or among the harness's own records")
 
     # ---- commands: the operating system's sandbox ---------------------------------
 
