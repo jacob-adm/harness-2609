@@ -165,6 +165,27 @@ from the agent's recorded runs, and its scripts were run again on the fixed code
 | Low | A log entry with a name given twice passed the check, and whoever can write the log can compute its hashes again. | The first fails. The second is stated (REQ-21). |
 | Low | Command output is held in memory in full. | Stated. |
 
+What held on `c5f7db8`, as the two agents tested it. Where nothing else is said, on macOS for the first group and on macOS and Linux for
+the second, where each test also had a control run without the sandbox.
+
+| Claim | Tested with |
+|---|---|
+| A session answer for a command covers that line only | A part of the line, the line and a line break |
+| The question shows the whole call | Control and bidirectional characters, a command of 10,000 characters |
+| The mode cannot be changed after the start | Assigning it |
+| An untrusted skill is not offered; a changed one is not loaded; a release ends when a file is added | Text files |
+| A changed, removed or reordered log entry breaks the chain | One edit of each kind |
+| Commands write only to the work tree and a temporary directory | Directly, from a child, through links, by moving, deleting and renaming |
+| In plan mode the work tree is read-only | A write |
+| Commands cannot read credential paths | Directly, from a child, through links; on macOS also other names of the path |
+| No network without a rule | TCP, UDP and local sockets bound by a full path |
+| Commands get no secrets from the environment | Three made-up secrets, with and without the sandbox, and one passed on purpose |
+| A command's processes stop when it ends, times out or the harness ends | A child in the background; on macOS not one in a session of its own, as stated |
+| Without a working sandbox the harness does not start | `bwrap` missing or failing, `sandbox-exec` failing |
+
+Not tested then: the floor rules other than the one for `sudo`, the question in an editor, a file changed between the
+question and the write, the Keychain, the clipboard, and an ordinary Ubuntu system with AppArmor.
+
 After the fixes, 29 changes were made one at a time to undo parts of them. A test failed for 25. The tests were
 made stricter for three of the others. The fourth removed one of two rules that each stop an application from
 being opened; a test fails when both are removed.
@@ -204,6 +225,12 @@ verdict was again that the project was not ready.
 
 The two high findings were reproduced before they were fixed. The reviewer's comparison of about 225,000 words
 was run again on the fixed code with both shells on macOS and found no difference.
+
+## What followed from the passes
+
+The test of the controls and the fifth and sixth pass each found commands that the built-in rules wrongly let run without a question.
+Since then those rules are off by default. Every shell command is asked about, and the answer can be kept for exactly that line
+in that project ([README](../README.md)).
 
 ## What has not been reviewed
 

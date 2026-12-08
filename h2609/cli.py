@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import datetime
+import json
 import os
 import pathlib
 import shlex
@@ -22,7 +23,8 @@ from .models import ModelError, make_model
 from .deferred import offer
 from .policies import CostCap, MalformedCap, RepeatCap, TimeCap, TurnCap
 from .actionlog import ActionLog, verify
-from .policy import DEFAULT_POLICY, Policy, PolicyError, load_rules
+from .answers import Answers
+from .policy import DEFAULT_POLICY, Policy, PolicyError, common_commands, load_rules
 from .skills import discover, prompt_section, release, skill_tool, trust
 from .skillscan import printable
 from .sandbox import Sandbox
@@ -43,8 +45,14 @@ def ask_at_terminal(tool: str, args: dict, tools: dict) -> str:
         return "no"
     change, shown = question.describe(tool, args, tools)
     print(f"\n{tool}: {question.difference(change) if change else shown}", file=sys.stderr)
-    reply = input(f"Allow? [y]es / [n]o / [a]lways this session ({question.scope(tool)}): ").strip().lower()
-    return {"y": "yes", "yes": "yes", "a": "always", "always": "always"}.get(reply, "no")
+    known = {"y": "yes", "yes": "yes", "a": "always", "always": "always"}
+    more = ""
+    if tool == "bash":
+        print(question.KEPT, file=sys.stderr)
+        known |= {"p": "project", "project": "project", "v": "never", "never": "never"}
+        more = " / always in this [p]roject / ne[v]er in this project"
+    reply = input(f"Allow? [y]es / [n]o / [a]lways this session ({question.scope(tool)}){more}: ").strip().lower()
+    return known.get(reply, "no")
 
 
 def run_check(box: Sandbox, command: str, timeout: float = 600) -> tuple[bool, str]:
@@ -78,10 +86,22 @@ def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Pat
 
     ``sandboxed`` says that commands will run in the sandbox; some rules apply only then.
     """
-    files = [DEFAULT_POLICY]
-    if user_dir is not None and (pathlib.Path(user_dir) / "policy.toml").is_file():
-        files.append(pathlib.Path(user_dir) / "policy.toml")
-    return Policy(load_rules(*files), mode=mode, ask=ask, workdir=cwd, sandboxed=sandboxed)
+    own = pathlib.Path(user_dir) / "policy.toml" if user_dir is not None else None
+    if own is not None and not own.is_file():
+        own = None
+    rules = load_rules(DEFAULT_POLICY, *([own] if own else []))
+    kept, keep = (), None
+    if user_dir is not None:
+        answers = Answers(user_dir)
+        kept = answers.for_project(cwd, sandboxed)
+
+        def keep(command: str, answer: str) -> None:
+            try:
+                answers.keep(cwd, command, answer, sandboxed)
+            except (OSError, ValueError) as error:
+                print(f"h2609: the answer counts for this session only, it could not be kept: {error}", file=sys.stderr)
+    return Policy(rules, mode=mode, ask=ask, workdir=cwd, sandboxed=sandboxed,
+                  common=own is not None and common_commands(own), kept=kept, keep=keep)
 
 
 def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float = 5.00,
@@ -113,6 +133,20 @@ def build_agent(model, cwd: pathlib.Path, max_turns: int = 50, max_cost: float =
                            RepeatCap(ask=ask_continue), compaction],
                  finish_check=(lambda: run_check(box, check)) if check else None,
                  context=context, compaction=compaction, gate=policy.check, log=log)
+
+
+def review_answers(answers: Answers, args) -> int:
+    try:
+        if args.answers_forget is not None:
+            print(f"forgotten: {json.dumps(answers.forget(args.answers_forget)['command'])}")
+        else:
+            for entry in answers.entries():
+                print(entry["id"], entry["answer"], "sandbox" if entry["sandbox"] else "no sandbox",
+                      printable(entry["project"]), json.dumps(entry["command"]), sep="\t")
+    except (KeyError, OSError, ValueError) as error:
+        print(f"h2609: {error.args[0] if isinstance(error, KeyError) else error}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def review_memory(inbox: Inbox, args) -> int:
@@ -153,6 +187,8 @@ def start(argv: list[str] | None = None) -> int:
     parser.add_argument("--skills-trust", metavar="DIR", help="mark a skills directory as trusted and exit")
     parser.add_argument("--skills-release", metavar="NAME",
                         help="offer a quarantined skill as long as its contents do not change, and exit")
+    parser.add_argument("--answers-list", action="store_true", help="list the answers about commands that are kept, and exit")
+    parser.add_argument("--answers-forget", type=int, metavar="ID", help="delete a kept answer and exit")
     parser.add_argument("--memory-list", action="store_true", help="list facts proposed for review and exit")
     parser.add_argument("--memory-accept", type=int, metavar="ID",
                         help="append a proposed fact to its repository's context file and exit")
@@ -172,6 +208,8 @@ def start(argv: list[str] | None = None) -> int:
         print(message)
         return 0 if ok else 1
     user_dir = pathlib.Path.home() / ".config" / "h2609"
+    if args.answers_list or args.answers_forget is not None:
+        return review_answers(Answers(user_dir), args)
     if args.memory_list or args.memory_accept is not None or args.memory_reject is not None:
         return review_memory(Inbox(user_dir), args)
     if args.skills_trust:
@@ -215,7 +253,7 @@ def start(argv: list[str] | None = None) -> int:
         return 2
     try:
         build_policy(pathlib.Path.cwd(), args.mode, user_dir)   # a wrong rule stops the start, before anything runs
-    except (PolicyError, ValueError) as error:
+    except (PolicyError, OSError, ValueError) as error:
         print(f"h2609: {error}", file=sys.stderr)
         return 2
     for name in (signal.SIGTERM, signal.SIGHUP):   # end like Ctrl-C does: servers are closed, the hash is printed

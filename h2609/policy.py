@@ -23,7 +23,7 @@ EFFECTS = ("allow", "ask", "deny")
 WRITE_TOOLS = ("write_file", "search_replace")
 FILE_TOOLS = ("read_file", *WRITE_TOOLS)
 TOOLS = ("*", "bash", *FILE_TOOLS, "tool_search", "load_skill", "propose_memory")   # and mcp__<server>__<tool>
-TEXT, FLAGS = ("id", "tool", "effect", "reason", "command", "url", "path", "raw"), ("floor", "read_only", "network", "sandbox", "expansions")
+TEXT, FLAGS = ("id", "tool", "effect", "reason", "command", "url", "path", "raw"), ("floor", "read_only", "network", "sandbox", "expansions", "common")
 DEFAULT_POLICY = pathlib.Path(__file__).parent / "default_policy.toml"
 
 
@@ -94,6 +94,7 @@ class Rule:
     network: bool = False      # a command this rule matches may use the network
     sandbox: bool = False      # an allow rule used only when commands run in the sandbox
     expansions: bool = False   # an allow rule that also accepts words the shell may turn into options
+    common: bool = False       # an allow rule for a common command, in force only where those are wanted
     command: re.Pattern | None = None   # searched in one simple command (shellsplit.text_of)
     url: re.Pattern | None = None       # searched in each URL among a simple command's words
     path: str | None = None             # glob matched against the absolute path of a file tool
@@ -165,7 +166,7 @@ def units_for(tool: str, args: dict, workdir: pathlib.Path) -> tuple[list[Unit],
 
 
 def _compile(table: dict, source: str) -> Rule:
-    known = {"id", "tool", "effect", "floor", "read_only", "network", "sandbox", "expansions", "command", "url", "path",
+    known = {"id", "tool", "effect", "floor", "read_only", "network", "sandbox", "expansions", "common", "command", "url", "path",
              "raw", "reason", "match", "no_match"}
     rule_id = table.get("id")
     if not rule_id or not isinstance(rule_id, str):
@@ -196,7 +197,7 @@ def _compile(table: dict, source: str) -> Rule:
         raise PolicyError(f"{source}: rule {rule_id}: sandbox needs an allow rule for bash")
     if table.get("expansions") and (effect != "allow" or "command" not in table):
         raise PolicyError(f"{source}: rule {rule_id}: expansions needs an allow rule with a command pattern")
-    fields = {k: table[k] for k in ("tool", "effect", "floor", "read_only", "network", "sandbox", "expansions", "reason")
+    fields = {k: table[k] for k in ("tool", "effect", "floor", "read_only", "network", "sandbox", "expansions", "common", "reason")
               if k in table}
     for scope in scopes:
         try:
@@ -228,8 +229,10 @@ def load_rules(*paths: pathlib.Path) -> tuple[Rule, ...]:
         except (OSError, ValueError) as error:
             raise PolicyError(f"{path}: {error}") from error
         tables = data.get("rule", [])
-        if set(data) - {"rule"}:
-            raise PolicyError(f"{path}: unknown name {sorted(set(data) - {'rule'})[0]}; each rule begins with [[rule]]")
+        if unknown := sorted(set(data) - {"rule", "common_commands"}):
+            raise PolicyError(f"{path}: unknown name {unknown[0]}; each rule begins with [[rule]]")
+        if not isinstance(data.get("common_commands", False), bool):
+            raise PolicyError(f"{path}: common_commands must be true or false")
         if not isinstance(tables, list) or not all(isinstance(table, dict) for table in tables):
             raise PolicyError(f"{path}: each rule begins with [[rule]]")
         for table in tables:
@@ -240,19 +243,30 @@ def load_rules(*paths: pathlib.Path) -> tuple[Rule, ...]:
     return tuple(rules)
 
 
+def common_commands(path: pathlib.Path) -> bool:
+    """Whether a policy file that load_rules has accepted lets common commands run without a question."""
+    return tomllib.loads(pathlib.Path(path).read_text(encoding="utf-8")).get("common_commands", False)
+
+
 class Policy:
     """Decides tool calls. The mode and the file rules are fixed when it is built."""
 
-    __slots__ = ("_mode", "_rules", "_session", "_ask", "_workdir")
+    __slots__ = ("_mode", "_rules", "_session", "_ask", "_workdir", "_keep")
 
     def __init__(self, rules: tuple[Rule, ...], mode: str = "default",
                  ask: Callable[[str, dict], str] | None = None, workdir: pathlib.Path | str = ".",
-                 sandboxed: bool = False):
+                 sandboxed: bool = False, common: bool = False, kept=(), keep: Callable[[str, str], None] | None = None):
+        """``common``: the common commands run without a question. ``kept``: the answers for this project.
+        ``keep(command, answer)`` stores another one."""
         if mode not in MODES:
             raise PolicyError(f"mode must be one of {MODES}")
-        for name, value in (("_mode", mode), ("_rules", tuple(r for r in rules if sandboxed or not r.sandbox)), ("_session", []),
-                            ("_ask", ask), ("_workdir", pathlib.Path(workdir))):
+        common = common or mode == "plan" and sandboxed
+        in_force = tuple(r for r in rules if (sandboxed or not r.sandbox) and (common or not r.common))
+        for name, value in (("_mode", mode), ("_rules", in_force), ("_session", []),
+                            ("_ask", ask), ("_workdir", pathlib.Path(workdir)), ("_keep", keep)):
             object.__setattr__(self, name, value)
+        for entry in kept:
+            self._answer(f"kept-{entry['id']}", entry["command"], entry["answer"])
 
     def __setattr__(self, name, value):
         raise AttributeError("a policy cannot be changed after it is built")
@@ -318,8 +332,8 @@ class Policy:
             if self._mode == "plan":
                 return Decision("deny", "plan-mode", "plan mode runs only plain command lines")
             return Decision("ask", "not-plain", "rules allow only plain command lines")
-        if not verdicts:
-            return Decision("allow", "empty-command")
+        if not verdicts and line is None:   # nothing but a comment, or cd to the work tree
+            return Decision("deny" if self._mode == "plan" else "ask", "no-rule", "no rule allows this")
         return Decision("allow", ", ".join(dict.fromkeys(v.rule for v in verdicts)),
                         "; ".join(dict.fromkeys(v.reason for v in verdicts if v.reason)))
 
@@ -333,6 +347,12 @@ class Policy:
             for rule in group:
                 return Decision(rule.effect, rule.id, rule.reason)
         return Decision("ask", "no-rule", "no rule allows this")
+
+    def _answer(self, rule_id: str, command: str, answer: str) -> None:
+        """An answer for exactly this command line."""
+        reason = "your answer for this project" if answer == "never" else ""
+        self.add_session_rule(Rule(id=rule_id, tool="bash", effect="deny" if answer == "never" else "allow", answer=True,
+                                   reason=reason, raw=re.compile(r"\A" + re.escape(command) + r"\Z")))
 
     def _remember(self, tool: str, args: dict) -> None:
         """Allow for the session: this command line as a whole, this tool on this file, or this tool."""
@@ -351,6 +371,14 @@ class Policy:
         if self._ask is None:
             return Decision("deny", decision.rule, "no rule allows this and nobody can be asked")
         answer = self._ask(tool, args)
+        if answer in ("project", "never"):   # only a command can be kept, and only if there is a place for it
+            if tool != "bash" or self._keep is None:
+                return Decision("deny", "interactive-answer", "this answer cannot be kept")
+            command, kind = str(args.get("command", "")), "never" if answer == "never" else "always"
+            self._answer(f"session-{len(self._session) + 1}", command, kind)
+            self._keep(command, kind)
+            if kind == "always":
+                return Decision("allow", "interactive-answer")
         if answer == "always":
             self._remember(tool, args)
         if answer in ("yes", "always"):

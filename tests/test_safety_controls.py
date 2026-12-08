@@ -22,7 +22,7 @@ class Commands(unittest.TestCase):
         self.rules = load_rules(DEFAULT_POLICY)
 
     def effect(self, command, mode="default"):
-        return Policy(self.rules, mode, workdir="/w", sandboxed=True).decide("bash", {"command": command}).effect
+        return Policy(self.rules, mode, workdir="/w", sandboxed=True, common=True).decide("bash", {"command": command}).effect
 
     def test_req18_text_hidden_from_the_reader_is_not_taken_for_a_read_only_command(self):
         for command in ("ls # don't\ntouch x # don't", 'echo "$((touch x); true)"', "function cat { touch x; }; cat",
@@ -104,13 +104,13 @@ class Commands(unittest.TestCase):
             (work / "sub" / "link").symlink_to("../child")
             for name in ("[s]ub", "~", "$X", "-", "{sub,}", "self"):   # links to the work tree with names the shell reads otherwise
                 (work / name).symlink_to(".")
-            policy = Policy(self.rules, workdir=work, sandboxed=True)
+            policy = Policy(self.rules, workdir=work, sandboxed=True, common=True)
             for place in ("[s]ub", "~", "$X", "-", "{sub,}", "self", "sub/link/..", "sub", ""):
                 with self.subTest(place):
                     self.assertEqual(policy.decide("bash", {"command": f"cd {place} && git status"}).effect, "ask")
             for place in (".", str(work), f"'{work}'"):
                 self.assertEqual(policy.decide("bash", {"command": f"cd {place} && git status"}).effect, "allow", place)
-            policy = Policy(self.rules, workdir=work / "[s]ub", sandboxed=True)   # its name is a pattern that fits another one
+            policy = Policy(self.rules, workdir=work / "[s]ub", sandboxed=True, common=True)   # its name is a pattern that fits another one
             self.assertEqual(policy.decide("bash", {"command": f"cd {work}/[s]ub && git status"}).effect, "ask")
 
     def test_req34_words_keep_what_was_quoted(self):
@@ -246,8 +246,8 @@ class OtherPrograms(Places):
 
     def test_req20_a_command_cannot_use_the_terminal_of_the_person(self):
         ours, theirs = os.openpty()
-        self.addCleanup(os.close, ours)
         self.addCleanup(os.close, theirs)
+        self.addCleanup(os.close, ours)   # first: closing the other side waits until what was written there is read
         name = os.ttyname(theirs)
         self.assertNotEqual(self.run_boxed(f"echo x > {name}").returncode, 0)
         self.assertNotEqual(self.run_boxed(f"head -c 1 < {name}").returncode, 0)

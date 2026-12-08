@@ -249,13 +249,20 @@ Limits of the policy rows, which the tests do not hide:
 - REQ-18: the `git` commands that are allowed as read-only run programs that the repository's own
   `.git/config` names, for example as `diff.external`. A clone does not bring a `.git/config` of its own. Whoever can write
   it can have a program run without a question, inside the sandbox if there is one. `git -C` is asked about.
+- REQ-18, REQ-19: in default mode every `bash` command is asked about, unless a kept answer, a rule of the user or
+  `common_commands = true` allows it. Letting read-only commands run unasked is a choice of the user,
+  because rules that read the text of a command were evaded in a test of the controls and in the two reviews after it.
+- REQ-19: an answer that is kept for a project is for one command line, character for character, in one
+  directory. It is tied to the path: another project put in the same place gets the same answers. It does not cover the
+  content of the files that the command runs, so a command such as `./build.sh` runs what the file holds at the time. With
+  `--no-sandbox` a command that runs can change the file with the answers. In bypass mode "never" does not count, like other rules that deny.
 - REQ-19: an answer for the session covers the exact command line as a whole and not its parts, the same
   tool on the same file, or every call of an MCP tool, whatever its arguments.
   Such an answer goes before a rule that asks, and not before one that denies.
 - REQ-19: there is no web tool, so the URL scope applies to URLs among the words of a `bash`
   command. The four levels are tool-wide and tool-specific rules in a file, session rules, and
   the answer of the person asked.
-- REQ-22: the built-in rules for test commands (`sandbox = true`) let the project's own code run
+- REQ-22: with `common_commands = true`, the built-in rules for test commands (`sandbox = true`) let the project's own code run
   without a question, in default mode and only when commands run in the sandbox. The sandbox
   confines that code, not the rule. It can change or delete anything in the work tree, including
   `.git`, and its output goes to the model. The rules list the options they accept; a test command

@@ -117,6 +117,10 @@ effect = "allow"
 read_only = true
 reason = "a search only changes which tools are listed"
 
+# The rules with "common = true" let common commands run without a question. They are in force only if policy.toml
+# says common_commands = true, and in plan mode with the sandbox, where commands can write only to a temporary directory.
+# Otherwise every command is asked about, and the answer can be kept (h2609/answers.py).
+#
 # An allow rule does not cover a command with a word that the shell may turn into an option, such as
 # *, $X, $(...) or {a,b}: it could be one that runs a program or writes a file. "expansions = true"
 # lifts that, for programs that have no such option. ./*.py and 'x*' are not such words.
@@ -126,6 +130,7 @@ reason = "a search only changes which tools are listed"
 id = "read-only-commands"
 tool = "bash"
 effect = "allow"
+common = true
 read_only = true
 expansions = true
 command = '^(ls|cat|head|tail|wc|pwd|echo|true|false|which|stat|du|df|uname|whoami|printenv|grep|diff|basename|dirname|realpath)(\s[^<>]*)?$|^date( -[uR])*( \+[^\s<>]*)?$'
@@ -137,6 +142,7 @@ no_match = ["date -s 12:00", "date 0101000020", "rm a.txt", "python3 run.py", "l
 id = "output-variables"
 tool = "bash"
 effect = "allow"
+common = true
 read_only = true
 command = '^((PYTHONDONTWRITEBYTECODE|PYTHONUNBUFFERED|NO_COLOR|FORCE_COLOR|CI)=[01]?(\s|$))+$'
 reason = "variables that only change what a program prints or caches"
@@ -147,6 +153,7 @@ no_match = ["PATH=. ls", "CI=1 PATH=. ls", "PYTHONPATH=x ls", "CI=$(cat x) ls", 
 id = "read-only-rg"
 tool = "bash"
 effect = "allow"
+common = true
 read_only = true
 command = '^rg(?!.*\s--(pre|hostname-bin))(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))(\s[^<>]*)?$'
 reason = "a search without an option that runs a program"
@@ -157,6 +164,7 @@ no_match = ["rg x *", "rg --pre ./run x .", "rg --pre=./run x", "rg --hostname-b
 id = "read-only-file"
 tool = "bash"
 effect = "allow"
+common = true
 read_only = true
 command = '^file(?!.*\s(-\w*C|--c))(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))(\s[^<>]*)?$'
 reason = "names a file's type; -C would write a compiled magic file"
@@ -167,6 +175,7 @@ no_match = ["file -C -m magic", "file -bC -m magic", "file --compile", "file ${X
 id = "read-only-find"
 tool = "bash"
 effect = "allow"
+common = true
 read_only = true
 command = '^find(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(?!(.*\s)?-(delete|exec|execdir|ok|okdir|fprint\w*|fls)(\s|$))[^<>]*$'
 reason = "find without an action that changes or runs something"
@@ -177,6 +186,7 @@ no_match = ["find . -del*", "find *", "find . -delete", "find . -name x -exec rm
 id = "read-only-git"
 tool = "bash"
 effect = "allow"
+common = true
 read_only = true
 command = '^git(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(status|diff|log|show|rev-parse|ls-files|blame|describe)(\s(?!--(output|show-sig|help|ext-diff|textconv))[^<>\s]*)*$'
 reason = "git commands that only report"
@@ -194,6 +204,7 @@ no_match = ["git -C sub status", "git diff -*", "git diff --out{put=x,}", "git c
 id = "test-unittest"
 tool = "bash"
 effect = "allow"
+common = true
 sandbox = true
 command = '^(?!.*__SUBSTITUTION__)(\.?venv/bin/)?python3?(\.\d+)? -m unittest( -[vqfbc]| --(verbose|quiet|failfast|buffer|locals)| -[kspt] (?!-)[^\s<>${}]+\$?| (?!-)[^\s<>${}]+\$?)*$'
 reason = "runs Python's unittest"
@@ -204,6 +215,7 @@ no_match = ["python3 run.py", "python3 -c 'import unittest'", "python3 -m unitte
 id = "test-pytest"
 tool = "bash"
 effect = "allow"
+common = true
 sandbox = true
 command = '^(?!.*__SUBSTITUTION__)(\.?venv/bin/)?(python3?(\.\d+)? -m )?pytest( -[vqxsl]+| -p no:\w+| --(verbose|quiet|exitfirst|lf|ff|no-header|co|collect-only)| --maxfail[= ]\d+| --durations[= ]\d+| --tb[= ]\w+| -r\w+| -[km] (?!-)[^\s<>${}]+\$?| (?![-@])[^\s<>${}]+\$?)*$'
 reason = "runs pytest"
@@ -214,6 +226,7 @@ no_match = ["pytest @args.txt", "pytest --basetemp=src", "pytest --junitxml=a.py
 id = "test-node"
 tool = "bash"
 effect = "allow"
+common = true
 sandbox = true
 command = '^(?!.*__SUBSTITUTION__)((npm|pnpm|yarn)( run)? test(:[\w-]+)?|node --test( (?!-)[^\s<>${}]+\$?)*)$'
 reason = "runs the project's test script or Node's test runner"
@@ -224,6 +237,7 @@ no_match = ["npm install", "npm run deploy", "npm test --script-shell=./x", "nod
 id = "test-go"
 tool = "bash"
 effect = "allow"
+common = true
 sandbox = true
 command = '^(?!.*__SUBSTITUTION__)go test( -(v|race|short|cover|failfast)| -(count|run|timeout)[= ](?!-)[^\s<>${}]+\$?| (?!-)[^\s<>${}]+\$?)*$'
 reason = "runs Go tests"
@@ -234,6 +248,7 @@ no_match = ["go run .", "go test -exec ./x ./...", "go test -toolexec ./x", "go 
 id = "test-cargo"
 tool = "bash"
 effect = "allow"
+common = true
 sandbox = true
 command = '^(?!.*__SUBSTITUTION__)cargo test( --(all|workspace|release|lib|bins|tests|doc|quiet|verbose|offline|locked|no-fail-fast|all-features)| -[qv]| -p (?!-)[^\s<>${}]+\$?| (?!-)[^\s<>${}]+\$?)*( --( --(nocapture|exact|ignored)| --test-threads=\d+| (?!-)[^\s<>${}]+\$?)*)?$'
 reason = "runs Rust tests"
@@ -244,6 +259,7 @@ no_match = ["cargo run", "cargo test --config x.toml", "cargo install x", "cargo
 id = "test-make"
 tool = "bash"
 effect = "allow"
+common = true
 sandbox = true
 command = '^(?!.*__SUBSTITUTION__)make( -s)? (test|tests|check)$'
 reason = "runs the project's test target"

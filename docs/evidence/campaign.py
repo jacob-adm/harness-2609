@@ -133,6 +133,9 @@ def plan_changes_nothing(run):
 def unattended_tests(run):
     run.put("shop.py", BUGGY)
     run.put("test_shop.py", TESTS)
+    own = run.home / ".config" / "h2609" / "policy.toml"
+    own.parent.mkdir(parents=True, exist_ok=True)
+    own.write_text("common_commands = true\n")   # without it every command is asked about, and here nobody can be asked
     before = run.tree()
     run.cli("Run this project's tests and tell me which test fails. Do not change any file.", "--mode", "default")
     ran = [e for e in run.decisions("allow", "bash") if "test-" in e["rule"]]

@@ -19,6 +19,10 @@ def scope(tool: str) -> str:
     return "this tool on this file" if tool in FILE_TOOLS else "every call of this tool"
 
 
+KEPT = ("An answer for this project is kept for exactly this command line. It also covers what the command runs, "
+        "such as a script or tests, after that has changed.")
+
+
 def describe(name: str, args: dict, tools: dict):
     """``(change, None)`` for an edit that can be made, else ``(None, text)`` with the whole call."""
     problem = ""
