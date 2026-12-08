@@ -2,17 +2,19 @@
 
 A small coding agent harness that implements the 18 design recommendations of the paper
 *Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents* (arXiv:2609.00006),
-with each recommendation traced to a requirement and a test.
+with each recommendation traced to a requirement and a test. It is an independent, unofficial
+implementation, not affiliated with or endorsed by the paper's authors.
 
 **Status: early.** All 34 requirements derived from the paper have a passing acceptance test
 (the trace, with the limits of each, is in [the requirements](docs/requirements.md#trace)). Four
 recommendations are adopted with a stated deviation. The harness has been run on small tasks only:
 nothing here measures how well it solves real ones. It runs on macOS and Linux, not on Windows; the
 runs with live models were on macOS. [The review](docs/review.md) lists what reviewers found and what
-has not been reviewed: no independent security test has been done.
+has not been reviewed. The reviewers and the testers of the safety controls were AI agents. No person has tested the controls.
 
 ```
-pip install -e .
+git clone https://github.com/jacob-adm/harness-2609
+pip install ./harness-2609
 h2609 "The test in test_calc.py fails. Fix the bug and confirm the test passes."
 ```
 
@@ -136,7 +138,7 @@ Every tool call is written to a log under `~/.local/state/h2609/runs/`, allowed 
 the rule that decided it. Each entry carries the hash of the one before. The run prints the log's
 path and final hash, and `h2609 --verify-log FILE` checks the chain. In an editor each session has its
 own log, and the hashes are printed to standard error when the server ends, unless it is killed outright. The log holds the arguments
-of each call in plain text, up to 2,000 characters of each text in them, so treat it like the files you work on.
+of each call in plain text, up to 2,000 characters of each text in them, so treat it like the files you work on. With the sandbox on, the file tools and commands cannot read the logs.
 
 The limits of both are listed at the end of [the requirements](docs/requirements.md).
 
@@ -225,6 +227,8 @@ A rule that allows a command does not cover one with a word that the shell may t
 The code and documentation are licensed under [Apache-2.0](LICENSE). Text quoted or adapted from
 the paper, including `docs/paper-section16.md`, stays under the paper's license, CC BY 4.0, as
 described under Attribution.
+
+To cite the software and the paper, see [CITATION.cff](CITATION.cff).
 
 ## Attribution
 
