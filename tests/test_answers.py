@@ -83,6 +83,16 @@ class Asking(Kept):
                 self.policy()
 
 
+    def test_req22_a_rule_for_a_directory_the_user_cannot_enter_does_not_stop_the_start(self):
+        locked = self.work.parent / "locked"
+        (locked / "a" / "b").mkdir(parents=True)
+        (self.own / "policy.toml").write_text(
+            f'[[rule]]\nid = "r"\ntool = "read_file"\npath = "{locked}/a/b/**"\nmatch = ["{locked}/a/b/c"]\nno_match = ["/x"]\n')
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o700)
+        self.assertEqual(self.policy().decide("read_file", {"path": str(locked / "a" / "b" / "c")}).rule, "r")
+
+
 class Keeping(Kept):
     def test_req19_an_answer_is_for_exactly_one_line_in_one_project(self):
         odd = "echo $(date) > 'a\nb'; pytest -q"

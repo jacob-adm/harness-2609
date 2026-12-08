@@ -49,9 +49,11 @@ def real_path(path: str | pathlib.Path) -> pathlib.Path:
     """The path with links followed. On macOS one directory has several names without any link, such as
     /System/Volumes/Data/Users for /Users; the system is asked for the usual one."""
     path = pathlib.Path(path).resolve()
+    if sys.platform != "darwin":
+        return path
     # A file can have several equal names (hard links), a directory has one. /.vol names files by number.
     known = path if path.parts[1:2] == (".vol",) else path.parent
-    while not known.exists() and known != known.parent:
+    while not os.path.exists(known) and known != known.parent:   # False too where the user may not look
         known = known.parent
     return name_on_disk(known) / path.relative_to(known)
 

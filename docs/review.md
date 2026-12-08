@@ -262,12 +262,20 @@ project was not ready for a release.
 | Low | The kept answers could not be read by commands, but the logs, which hold the same command lines of every project, could. | With the sandbox on, the file tools and commands cannot read the logs. |
 
 The first finding was reproduced before it was fixed. The reviewer found no other claim in the README that the code did not back.
-It did not test every claim; among others it left out live models, a real editor and Bubblewrap as an ordinary user.
+It did not test every claim; among others it left out live models and a real editor.
+
+The same reviewer then checked the fixes on commit `16260c7`, on macOS and on Linux with Bubblewrap as an ordinary user. All three held, and
+it found no new claim that the code does not back. It also installed the package in a new environment and followed the first steps of
+the README with a scripted model, and tested the time cap, signals and cancelling in an editor session. It found one thing:
+
+| Severity | Finding | What changed |
+|---|---|---|
+| Low | A path rule below a directory that the user cannot enter stopped the start, on macOS before and on Linux since the fixes. | It does not. |
 
 ## What has not been reviewed
 
-- **No reviewer has seen the changes made after the eighth pass.** Each pass so far found faults in the changes made after the
-  one before it.
+- No reviewer has seen the last change, for the rule below a directory that the user cannot enter. Each of the passes before found faults in the changes made
+  after the one before it.
 - No person has tested the safety controls. The agents that did used harmless data on one Mac and in
   Linux containers. They did not test the Keychain, the clipboard, Apple events, a file changed between the
   question and the write, or an ordinary Ubuntu system with AppArmor. Of the floor rules for commands, only the
