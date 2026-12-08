@@ -135,6 +135,15 @@ class Documents(unittest.TestCase):
         for path in links | named:
             self.assertTrue((ROOT / path).is_file(), path)
 
+    def test_the_presentation_is_a_sound_package(self):
+        with zipfile.ZipFile(ROOT / "docs" / "harness-2609.pptx") as deck:
+            parts = {name: deck.read(name).decode("utf-8") for name in deck.namelist() if name.endswith((".xml", ".rels"))}
+        for part in re.findall(r'PartName="/([^"]+)"', parts["[Content_Types].xml"]):
+            self.assertTrue(part in parts or part.endswith(".xlsx"), part)   # Keynote warned about a file that named missing parts
+        for name, text in parts.items():
+            ids = re.findall(r'<p:cNvPr [^>]*?\bid="(\d+)"', text)
+            self.assertEqual(len(ids), len(set(ids)), name)
+
     def test_the_numbers_in_the_diagrams_are_those_of_the_code(self):
         def told(name):   # the source and the drawing
             svg = re.sub(r"<[^>]+>", " ", (ROOT / "docs" / "diagrams" / f"{name}.svg").read_text(encoding="utf-8"))

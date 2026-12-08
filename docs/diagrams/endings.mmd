@@ -1,5 +1,5 @@
 flowchart LR
-    subgraph CAPS["Checked before every model call"]
+    subgraph CAPS["Checked before every turn"]
         direction TB
         C1["50 turns"]
         C2["5.00 US dollars"]
@@ -8,7 +8,7 @@ flowchart LR
         C5["3 turns with the same calls"]
     end
     CAPS -- "one is reached" --> X["stopped<br/>exit 2"]
-    C5 -. "someone can be asked<br/>and says go on" .-> G["The run goes on"]
+    C5 -. "default mode: the person<br/>is asked and says go on" .-> G["The run goes on"]
     M["Final answer"] --> K{{"--check given?"}}
     K -- no --> A["answered<br/>exit 0"]
     K -- yes --> R["The harness runs the command"]
