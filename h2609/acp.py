@@ -29,6 +29,8 @@ KINDS = {"bash": "execute", "read_file": "read", "write_file": "edit", "search_r
 OPTIONS = [{"optionId": "yes", "name": "Allow", "kind": "allow_once"},
            {"optionId": "always", "name": "Allow for this session", "kind": "allow_always"},
            {"optionId": "no", "name": "Reject", "kind": "reject_once"}]
+KEPT = [{"optionId": "project", "name": "Always allow this exact command in this project", "kind": "allow_always"},
+        {"optionId": "never", "name": "Never allow this exact command in this project", "kind": "reject_always"}]
 SHOWN = 4000
 TITLE = 200
 
@@ -92,9 +94,11 @@ class Session:
             call["diff"] = [{"type": "diff", "path": str(change.path), "oldText": change.before, "newText": change.after}]
         answer = self.server.request("session/request_permission", {
             "sessionId": self.id,
-            "options": [OPTIONS[0], {**OPTIONS[1], "name": f"Allow {question.scope(tool)} for this session"}, OPTIONS[2]],
+            "options": [OPTIONS[0], {**OPTIONS[1], "name": f"Allow {question.scope(tool)} for this session"}, OPTIONS[2],
+                        *(KEPT if tool == "bash" else [])],
             "toolCall": {"toolCallId": call["id"], "title": call["title"], "rawInput": args, "status": "pending",
-                         "content": call["diff"] if change is not None else [content(block(shown))]}})
+                         "content": call["diff"] if change is not None else [
+                             content(block(shown)), *([content(question.KEPT)] if tool == "bash" else [])]}})
         return self.chosen(answer)
 
     def ask_continue(self) -> bool:
@@ -111,7 +115,7 @@ class Session:
     def chosen(answer: dict | None) -> str:
         outcome = (answer or {}).get("outcome") or {}
         chosen = outcome.get("optionId") if outcome.get("outcome") == "selected" else None
-        return chosen if chosen in ("yes", "always") else "no"
+        return chosen if chosen in ("yes", "always", "project", "never") else "no"
 
     def prompt(self, blocks: list) -> dict:
         parts = [b.get("text", "") if b.get("type") == "text"

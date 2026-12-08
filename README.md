@@ -146,8 +146,8 @@ The limits of both are listed at the end of [the requirements](docs/requirements
 
 | Mode | What runs |
 |---|---|
-| `plan` | Reads, and commands a read-only rule allows. The sandbox makes the work tree read-only. |
-| `default` | What a rule allows. Anything else is asked about at the terminal; with no terminal it is refused. |
+| `plan` | Reads, and commands a read-only rule allows. The built-in ones are off without the sandbox (see below). The sandbox makes the work tree read-only. |
+| `default` | Reads, and what a rule of yours or a kept answer allows. Anything else is asked about at the terminal; with no terminal it is refused. |
 | `bypass` | Everything, with no questions, except what a floor rule refuses. |
 
 Rules are data in [`h2609/default_policy.toml`](h2609/default_policy.toml), plus your own in
@@ -157,12 +157,26 @@ rules (recursive delete of system or home directories, disk tools, elevated priv
 into a shell, force push, power commands) hold in every mode. So do those for SSH and policy files, but
 only for the file tools: for commands the sandbox protects them, and `--no-sandbox` does not.
 
-In default mode the common test commands (`unittest`, `pytest`, `npm test`, `node --test`,
-`go test`, `cargo test`, `make test`) run without a question, so an unattended run can check a
-project. This holds only inside the sandbox; with `--no-sandbox` they are asked about like any other
-command. A test command runs the project's own code, which can change the work tree. Changes the
-model makes itself are still asked about, and refused with no terminal. To add your project's
-test command, put a rule in `policy.toml`:
+**Every shell command is asked about in default mode.** You can allow it once, for this session or always in this
+project, or refuse it once or always in this project. The last kind is kept for exactly that command line in that
+directory, in `~/.config/h2609/answers/`, and the next run does not ask again:
+
+```
+h2609 --answers-list
+h2609 --answers-forget ID
+```
+
+A kept answer covers what the command runs, such as a script or the project's tests, also after that has
+changed. One given with the sandbox on does not count with `--no-sandbox`. It does not lift a floor rule, a rule of yours
+that denies, or plan mode. Without a terminal, commands that you have not allowed before are refused.
+
+To let common commands run without a question, such as `ls`, `git status` and, in the sandbox, `pytest`, `npm test` or
+`make test`, put `common_commands = true` at the top of `policy.toml`. The rules that decide this read the text of a command. Reviewers found
+disguised commands that such rules let through ([review](docs/review.md)), so they are off by default. They are
+in force in plan mode with the sandbox, where a command can write only to a temporary directory and has no network. In plan
+mode without the sandbox, only `common_commands = true` or a rule of yours with `read_only = true` allows a command.
+
+You can also allow commands by a pattern. Put a rule in `policy.toml`:
 
 ```toml
 [[rule]]
@@ -175,8 +189,8 @@ match = ["./run-tests"]
 no_match = ["./run-tests --delete", "./deploy"]
 ```
 
-Where you are asked, you can allow a call for the session. That covers the exact command line as a whole,
-the same tool on the same file, or, for an MCP tool, every call of that tool; the question says which.
+An answer for the session covers the exact command line as a whole, the same tool on the same file, or, for
+an MCP tool, every call of that tool; the question says which. Only answers about commands can be kept for a project.
 
 A `bash` command is split into its simple commands before rules are matched, so quoted text is
 not mistaken for a command. A command the harness cannot read, such as a here-document or `eval`,

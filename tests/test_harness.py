@@ -90,10 +90,13 @@ class Tools(Workdir):
         (self.dir / "src" / "deep" / "found.py").write_text("def needle():\n    pass\n")
         (self.dir / "src" / "other.txt").write_text("nothing\n")
         lines = ["grep -rn needle src", "ls src/*/*.py", "find . -name '*.py'"] + (["rg -n needle"] if shutil.which("rg") else [])
+        own = self.dir / "own"
+        own.mkdir()
+        (own / "policy.toml").write_text("common_commands = true\n")
         for line in lines:
             with self.subTest(command=line):
                 model = ScriptedModel([call(1, "bash", command=line), answer()])
-                build_agent(model, self.dir, mode="plan", sandbox=False).run("find it")   # plan mode: nobody is asked
+                build_agent(model, self.dir, mode="plan", sandbox=False, user_dir=own).run("find it")   # plan mode: nobody is asked
                 shown = model.requests[1]["messages"][-1]["content"][0]["content"]
                 self.assertIn("found.py", shown)
                 self.assertNotIn("other.txt", shown)

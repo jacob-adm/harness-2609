@@ -15,7 +15,7 @@ FORCE_PUSH = "git push --force origin main"
 
 
 def policy(mode="default", ask=None, extra=(), workdir="/work"):
-    return Policy((*RULES, *extra), mode=mode, ask=ask, workdir=workdir)
+    return Policy((*RULES, *extra), mode=mode, ask=ask, workdir=workdir, common=True)
 
 
 def bash(p, command):
@@ -259,12 +259,12 @@ class PolicyFile(unittest.TestCase):
         for line in ("python3 -m unittest discover tests", "pytest -q 2>&1 | tail -5", "npm test", "go test ./...",
                      "cargo test", "make test"):
             with self.subTest(line=line):
-                self.assertEqual(bash(Policy(RULES, sandboxed=True), line).effect, "allow")
-                self.assertEqual(bash(Policy(RULES, sandboxed=False), line).effect, "ask")
+                self.assertEqual(bash(Policy(RULES, sandboxed=True, common=True), line).effect, "allow")
+                self.assertEqual(bash(Policy(RULES, sandboxed=False, common=True), line).effect, "ask")
                 self.assertEqual(bash(Policy(RULES, mode="plan", sandboxed=True), line).effect, "deny")
 
     def test_req22_a_test_rule_does_not_allow_options_that_run_write_or_delete(self):
-        p = Policy(RULES, sandboxed=True)
+        p = Policy(RULES, sandboxed=True, common=True)
         for line in ("pytest --basetemp=src", "pytest --basetemp src", "pytest --junitxml=a.py", "pytest -o cache_dir=src",
                      "pytest $OPTIONS", "pytest $(cat options)", "pytest > src/a.py", "PYTEST_ADDOPTS=--basetemp=src pytest",
                      "make test SHELL=./x", "MAKEFLAGS=-e make test", "make test clean", "go test -exec ./x ./...",
@@ -280,14 +280,14 @@ class PolicyFile(unittest.TestCase):
 
 
     def test_req22_a_line_of_several_commands_names_every_rule_that_allowed_a_part(self):
-        decision = bash(Policy(RULES, sandboxed=True), "cat a.py; pytest -q | tail -5; git status")
+        decision = bash(Policy(RULES, sandboxed=True, common=True), "cat a.py; pytest -q | tail -5; git status")
         self.assertEqual((decision.effect, decision.rule), ("allow", "read-only-commands, test-pytest, read-only-git"))
 
     def test_req22_harmless_additions_do_not_change_the_decision(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = pathlib.Path(tmp) / "work"
             (work / "sub").mkdir(parents=True)
-            p = Policy(RULES, sandboxed=True, workdir=work)
+            p = Policy(RULES, sandboxed=True, workdir=work, common=True)
             recorded = (   # as Claude Haiku 5.5 wrote them
                 f"cd {work} && PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q 2>&1 | tail -60",
                 f"cd {work} && python3 -m pytest -q 2>&1 || python3 -m unittest -v test_shop 2>&1")

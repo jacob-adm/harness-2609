@@ -95,7 +95,7 @@ class RealSandbox(Dirs):
 
     def test_req18_in_plan_mode_the_system_refuses_a_write_a_rule_wrongly_allows(self):
         wrong = self.outside / "policy.toml"
-        wrong.write_text("[[rule]]\nid = 'wrong'\ntool = 'bash'\neffect = 'allow'\nread_only = true\n"
+        wrong.write_text("common_commands = true\n[[rule]]\nid = 'wrong'\ntool = 'bash'\neffect = 'allow'\nread_only = true\n"
                          "command = '^(touch|rm|tee) '\nmatch = ['touch x']\nno_match = ['ls']\n")
         (self.work / "kept.txt").write_text("kept")
         for mode, changed in (("plan", False), ("default", True), ("bypass", True)):
@@ -126,7 +126,10 @@ class RealSandbox(Dirs):
         """One command in default mode with nobody to ask: what the model was told, and the log's decision."""
         log = ActionLog(self.outside / f"{len(list(self.outside.iterdir()))}.jsonl")
         model = ScriptedModel([Response([tool_use("t", "bash", command=command)], "tool_use"), Response([text("done")])])
-        build_agent(model, self.work, mode="default", ask=None, log=log, **options).run("task")
+        own = self.outside / "own"
+        own.mkdir(exist_ok=True)
+        (own / "policy.toml").write_text("common_commands = true\n")
+        build_agent(model, self.work, mode="default", ask=None, log=log, user_dir=own, **options).run("task")
         decision = next(e for e in map(json.loads, log.path.read_text().splitlines()) if e["kind"] == "decision")
         return model.requests[1]["messages"][-1]["content"][0]["content"], (decision["effect"], decision["rule"])
 

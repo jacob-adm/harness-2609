@@ -27,7 +27,10 @@ class Secrets(unittest.TestCase):
 
     def output(self, command, **options):
         model = ScriptedModel([Response([tool_use("c", "bash", command=command)], "tool_use"), Response([text("done")])])
-        build_agent(model, self.work, **options).run("task")
+        own = self.home / "own"
+        own.mkdir(exist_ok=True)
+        (own / "policy.toml").write_text("common_commands = true\n")
+        build_agent(model, self.work, user_dir=own, **options).run("task")
         return model.requests[1]["messages"][-1]["content"][0]["content"]
 
     def test_req20_a_command_gets_ordinary_variables_and_no_secret(self):

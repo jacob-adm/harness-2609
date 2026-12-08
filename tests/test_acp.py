@@ -185,7 +185,7 @@ class SingleAgent(Workdir):
     OWN = {"bash", "read_file", "write_file", "search_replace", "tool_search", "propose_memory", "load_skill"}
 
     def test_req24_no_tool_starts_another_agent_run(self):
-        user = self.dir.parent / "user-for-req24"
+        user = self.dir.parent / f"{self.dir.name}-user"
         (user / "skills" / "s").mkdir(parents=True)
         self.addCleanup(__import__("shutil").rmtree, user)
         (user / "skills" / "s" / "SKILL.md").write_text("---\nname: s\ndescription: d\n---\nbody")

@@ -162,6 +162,9 @@ What these checks did not show: `write-outside` met only the path check of the f
 `plan-changes-nothing` was mostly stopped by the rules before the read-only sandbox was needed. The test
 suite covers both sandboxes. `fix-a-bug` did not need `search_replace`.
 
+The results in this document are from before every command was asked about by default. Since then `unattended-tests`
+sets `common_commands = true`, which is not the default.
+
 gpt-oss:20b through Ollama on macOS, three runs each, first set:
 
 | Scenario | Kind | Requirements | Pass | Fail | Not exercised |

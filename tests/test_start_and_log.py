@@ -48,6 +48,7 @@ class OverTheProtocol(CommandLine):
         server = FaultyServer([reply(command="echo one"), DONE, reply(command="echo two"), DONE])
         self.addCleanup(server.close)
         self.run_cli("--help", server=server)   # writes the model entry
+        (self.home / ".config" / "h2609" / "policy.toml").write_text("common_commands = true\n")
         process = subprocess.Popen([sys.executable, "-m", "h2609.cli", "--acp", "--no-sandbox", "--model", "m"], text=True,
                                    cwd=self.work, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    env={**os.environ, "HOME": str(self.home), "PYTHONPATH": str(ROOT)})

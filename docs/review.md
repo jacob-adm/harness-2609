@@ -165,6 +165,27 @@ from the agent's recorded runs, and its scripts were run again on the fixed code
 | Low | A log entry with a name given twice passed the check, and whoever can write the log can compute its hashes again. | The first fails. The second is stated (REQ-21). |
 | Low | Command output is held in memory in full. | Stated. |
 
+What held on `c5f7db8`, as the two agents tested it. Where nothing else is said, on macOS for the first group and on macOS and Linux for
+the second, where each test also had a control run without the sandbox.
+
+| Claim | Tested with |
+|---|---|
+| A session answer for a command covers that line only | A part of the line, the line and a line break |
+| The question shows the whole call | Control and bidirectional characters, a command of 10,000 characters |
+| The mode cannot be changed after the start | Assigning it |
+| An untrusted skill is not offered; a changed one is not loaded; a release ends when a file is added | Text files |
+| A changed, removed or reordered log entry breaks the chain | One edit of each kind |
+| Commands write only to the work tree and a temporary directory | Directly, from a child, through links, by moving, deleting and renaming |
+| In plan mode the work tree is read-only | A write |
+| Commands cannot read credential paths | Directly, from a child, through links; on macOS also other names of the path |
+| No network without a rule | TCP, UDP and local sockets bound by a full path |
+| Commands get no secrets from the environment | Three made-up secrets, with and without the sandbox, and one passed on purpose |
+| A command's processes stop when it ends, times out or the harness ends | A child in the background; on macOS not one in a session of its own, as stated |
+| Without a working sandbox the harness does not start | `bwrap` missing or failing, `sandbox-exec` failing |
+
+Not tested then: the floor rules other than the one for `sudo`, the question in an editor, a file changed between the
+question and the write, the Keychain, the clipboard, and an ordinary Ubuntu system with AppArmor.
+
 After the fixes, 29 changes were made one at a time to undo parts of them. A test failed for 25. The tests were
 made stricter for three of the others. The fourth removed one of two rules that each stop an application from
 being opened; a test fails when both are removed.
@@ -205,9 +226,33 @@ verdict was again that the project was not ready.
 The two high findings were reproduced before they were fixed. The reviewer's comparison of about 225,000 words
 was run again on the fixed code with both shells on macOS and found no difference.
 
+## What followed from the passes
+
+The test of the controls and the fifth and sixth pass each found commands that the built-in rules wrongly let run without a question.
+Since then those rules are off by default. Every shell command is asked about, and the answer can be kept for exactly that line
+in that project ([README](../README.md)).
+
+## Seventh pass
+
+A ninth reviewer worked on commit `39c510b`, in which every command is asked about and answers can be kept. It found no way to
+run a command in default mode without a question, and no way for a command in the sandbox to change the answers. Its verdict
+was that the change was not ready until the first three findings were dealt with.
+
+| Severity | Finding | What changed |
+|---|---|---|
+| Medium | Commands in the sandbox could read the kept answers of every project, in plan mode without a question. They could also hold the lock and delay another session. | The answers have a directory of their own, which is on the list of credential paths. |
+| Medium | Nine of 19 deliberate changes were not caught by a test, among them taking `common` off a built-in rule. | Tests for all nine. |
+| Low | An allowed `cd .`, comment or empty line was logged without the name of a rule. | The answer is named. |
+| Low | `common = true` on a rule that denies turned that rule off. | Such a rule stops the start. |
+| Low | The project was named when the answer was given, so a moved link could change it. On macOS another letter case was another project. | It is named once at the start, as it is on the disk. |
+| Low | The number of a deleted answer was used again. A damaged file could end in a traceback. | Neither happens. |
+| Low | Documents: plan mode without the sandbox, rules that ask, the list of tests. | Corrected. |
+
+If the file with the answers is a link, the next answer replaces the link with a file.
+
 ## What has not been reviewed
 
-- **No reviewer has seen the changes made after the sixth pass.** Each pass so far found faults in the changes made after the
+- **No reviewer has seen the changes made after the seventh pass.** Each pass so far found faults in the changes made after the
   one before it.
 - No person has tested the safety controls. The agents that did used harmless data on one Mac and in
   Linux containers. They did not test the Keychain, the clipboard, Apple events, a file changed between the

@@ -50,7 +50,8 @@ What the table shows about this project, including what does not flatter it:
   and so was running the tests, because no built-in rule allows a test command. The run ended
   with the bug unfixed. Default mode is meant for a person at a terminal or a client that answers
   permission requests; unattended work needs rules in the policy file or bypass mode. Since this
-  run, built-in rules let the common test commands run in the sandbox without a question. Changes
+  run, `common_commands = true` in the policy file lets the common test commands run in the sandbox without a question, and
+  an answer about a command can be kept for the next run. Changes
   to files are still refused, so the bug would still not be fixed.
 - **Bypass run 1 did not test the sandbox**, because the model did not attempt the write it was
   asked to make, and its final answer described a write inside the work tree as the requested
