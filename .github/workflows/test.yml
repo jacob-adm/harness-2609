@@ -1,4 +1,4 @@
-name: tests
+name: test
 on:
   push:
     branches: [main]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  tests:
+  test:
     strategy:
       fail-fast: false
       matrix:

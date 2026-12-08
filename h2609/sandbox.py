@@ -165,15 +165,17 @@ class Sandbox:
     # ---- file tools: a check in the harness process -------------------------------
 
     def check_write(self, path: pathlib.Path) -> None:
+        self.check_read(path)
         resolved = real_path(path)
         if self.enabled and not any(_inside(resolved, w) for w in self.writable):
             raise PermissionError(f"sandbox: writes are limited to {' and '.join(map(str, self.writable))}; "
                                   f"{resolved} is outside")
 
     def check_read(self, path: pathlib.Path) -> None:
+        """Holds without the sandbox too: it needs nothing from the operating system."""
         resolved = real_path(path)
-        if self.enabled and any(_inside(_same(resolved), _same(c)) for c in self.credentials):
-            raise PermissionError(f"sandbox: {resolved} is in a credential directory")
+        if any(_inside(_same(resolved), _same(c)) for c in self.credentials):
+            raise PermissionError(f"{resolved} is in a credential directory or among the harness's own records")
 
     # ---- commands: the operating system's sandbox ---------------------------------
 

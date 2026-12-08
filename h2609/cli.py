@@ -18,7 +18,7 @@ import tempfile
 from .compaction import Compaction
 from .context import ContextFiles
 from .loop import Agent
-from . import mcp, question
+from . import __version__, mcp, question
 from .memory import Inbox, memory_tool
 from .models import ModelError, make_model
 from .deferred import offer
@@ -177,7 +177,8 @@ def main(argv: list[str] | None = None) -> int:
 
 def start(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="h2609", description="Run a coding task in the current directory.")
-    parser.add_argument("task", nargs="?")
+    parser.add_argument("task", nargs="?", help="what to do, as one argument")
+    parser.add_argument("--version", action="version", version=f"h2609 {__version__}")
     parser.add_argument("--verify-log", metavar="FILE", help="check a run's action log and exit")
     parser.add_argument("--acp", action="store_true",
                         help="serve the Agent Client Protocol on standard input and output")
@@ -196,9 +197,9 @@ def start(argv: list[str] | None = None) -> int:
     parser.add_argument("--memory-accept", type=int, metavar="ID",
                         help="append a proposed fact to its repository's context file and exit")
     parser.add_argument("--memory-reject", type=int, metavar="ID", help="discard a proposed fact and exit")
-    parser.add_argument("--max-turns", type=int, default=50)
-    parser.add_argument("--max-cost", type=float, default=5.00)
-    parser.add_argument("--max-seconds", type=float, default=1800.0, help="wall-clock limit for the run")
+    parser.add_argument("--max-turns", type=int, default=50, help="model calls in a run (default: 50)")
+    parser.add_argument("--max-cost", type=float, default=5.00, help="cost of a run in US dollars (default: 5.00)")
+    parser.add_argument("--max-seconds", type=float, default=1800.0, help="wall-clock limit for the run (default: 1800)")
     parser.add_argument("--check", metavar="COMMAND",
                         help="a command the harness runs after the model's final answer; the run "
                              "ends as done only if it exits with 0")
@@ -207,7 +208,11 @@ def start(argv: list[str] | None = None) -> int:
                              "bypass: no questions, floor rules still apply")
     args = parser.parse_args(argv)
     if args.verify_log:
-        ok, message = verify(pathlib.Path(args.verify_log))
+        try:
+            ok, message = verify(pathlib.Path(args.verify_log))
+        except (OSError, UnicodeDecodeError) as error:
+            print(f"h2609: the log cannot be read: {error}", file=sys.stderr)
+            return 2
         print(message)
         return 0 if ok else 1
     user_dir = pathlib.Path.home() / ".config" / "h2609"

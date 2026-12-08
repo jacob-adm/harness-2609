@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="842" height="181" viewBox="0 0 842 181" role="img" aria-label="the kept answer and the log of the run">
+<title>the kept answer and the log of the run</title>
+<rect x="0.5" y="0.5" width="841" height="180" rx="8" fill="#0d1117" stroke="#30363d"/>
+<path d="M0.5 34V8.5a8 8 0 0 1 8-8h825a8 8 0 0 1 8 8V34z" fill="#161b22"/>
+<circle cx="18" cy="17" r="6" fill="#ff5f57"/>
+<circle cx="38" cy="17" r="6" fill="#febc2e"/>
+<circle cx="58" cy="17" r="6" fill="#28c840"/>
+<text x="421.0" y="21" text-anchor="middle" fill="#8b949e" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">the kept answer and the log of the run</text>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+<text x="18" y="62" fill="#7ee787">$ h2609 --answers-list</text>
+<text x="18" y="82" fill="#e6edf3">1       always  sandbox /home/demo/calc "python3 -m unittest -q"</text>
+<text x="18" y="102" fill="#8b949e"># exit status 0</text>
+<text x="18" y="122" fill="#7ee787">$ h2609 --verify-log ~/.local/state/h2609/runs/20261207T224429-66209.jsonl</text>
+<text x="18" y="142" fill="#e6edf3">7 entries, unbroken; final hash 904cafa75dd4d858d18f986e4d447a6ef440854267f2493d638f01c81dc7f9b5</text>
+<text x="18" y="162" fill="#8b949e"># exit status 0</text>
+</g></svg>

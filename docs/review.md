@@ -62,8 +62,8 @@ code. Findings about documents were checked against the code, the paper or the r
 | "The model seldom used" the symbol search prototype: true for callers, false for definitions. | Corrected. |
 | The limits said that the sandbox and the MCP client were not built and that no editor had been tried. They contradicted themselves on cut-off responses. | Corrected. |
 | Plan mode was listed as a turn policy. | It is not one, and the notes say so. |
-| The floor for SSH and policy files was said to hold in every mode. | It holds for the file tools; the README says so. |
-| The README did not say what the model provider receives, what the log holds, that the cost cap needs prices and can be passed by one turn, that another model may answer after a refusal, that Windows is not supported, or what Ubuntu 24.04 needs. | It does. |
+| The floor for SSH and policy files was said to hold in every mode. | It holds for the file tools; [Permissions](permissions.md#rules) says so. |
+| The README did not say what the model provider receives, what the log holds, that the cost cap needs prices and can be passed by one turn, that another model may answer after a refusal, that Windows is not supported, or what Ubuntu 24.04 needs. | The README and the documents it links to do. |
 | The reason for dropping thinking blocks was stated as a fact and had not been tested. | It says so. |
 | The limit on unmarked text named only context files. | It names loaded skills and MCP server instructions too. |
 
@@ -161,7 +161,7 @@ from the agent's recorded runs, and its scripts were run again on the fixed code
 | Medium | Linux: some local sockets stay reachable without the network. | Stated (REQ-20). |
 | Low | macOS: a command could use the user's other terminals and signal other processes. | It cannot. |
 | Low | Two MCP tools could get the same name. | The server is left out, with a warning. |
-| Low | A script that began like a picture was not scanned. Finder's files and linked directories can change after a release. | The script is reported. The rest is stated in the README. |
+| Low | A script that began like a picture was not scanned. Finder's files and linked directories can change after a release. | The script is reported. The rest is stated in [Configuration](configuration.md#skills). |
 | Low | A log entry with a name given twice passed the check, and whoever can write the log can compute its hashes again. | The first fails. The second is stated (REQ-21). |
 | Low | Command output is held in memory in full. | Stated. |
 
@@ -272,9 +272,26 @@ the README with a scripted model, and tested the time cap, signals and cancellin
 |---|---|---|
 | Low | A path rule below a directory that the user cannot enter stopped the start, on macOS before and on Linux since the fixes. | It does not. |
 
+## A cold read of the documents
+
+A reviewer who did not know the project followed the rewritten documents on commit `59736d4` and compared what they say with the code.
+
+| Severity | Finding | What changed |
+|---|---|---|
+| High | With `--no-sandbox` the file tools could read the credential paths and the logs without a question. The documents said that the credential paths are excepted. | The file tools cannot open them with or without the sandbox. |
+| High | The install commands fail with the Python of Homebrew and of Ubuntu, which refuses to install for the whole system. | The README installs into an environment of its own. |
+| Medium | The file tools could not read the other files of a skill in the user's own directory. | They can. Only changes there are refused. |
+| Medium | Not said or not exact: that the name of a model's entry is sent to the server, what bypass mode refuses, how `path` is matched, and when a command gets the network. | Said. |
+| Low | `--verify-log` ended in a traceback for a file that is missing. | It says so and exits with 2. |
+| Low | Smaller gaps, such as where the API key goes, the files with trusted and released skills, and the default model. | Filled. |
+
+The same reviewer checked the corrections on commit `e1e2472`. The changes to the code held. It found that the new install steps failed on a
+plain Ubuntu and got in the way of a project's own environment, so the README now uses `pipx`. It also found that the file tools could
+read the facts proposed in other projects, which are now closed like the kept answers. The rest was wording.
+
 ## What has not been reviewed
 
-- No reviewer has seen the last change, for the rule below a directory that the user cannot enter. Each of the passes before found faults in the changes made
+- No reviewer has seen the changes made after the second check of the documents, or the one for a rule below a directory that the user cannot enter. Each of the passes before found faults in the changes made
   after the one before it.
 - No person has tested the safety controls. The agents that did used harmless data on one Mac and in
   Linux containers. They did not test the Keychain, the clipboard, Apple events, a file changed between the
