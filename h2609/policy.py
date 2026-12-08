@@ -197,6 +197,8 @@ def _compile(table: dict, source: str) -> Rule:
         raise PolicyError(f"{source}: rule {rule_id}: sandbox needs an allow rule for bash")
     if table.get("expansions") and (effect != "allow" or "command" not in table):
         raise PolicyError(f"{source}: rule {rule_id}: expansions needs an allow rule with a command pattern")
+    if table.get("common") and (effect != "allow" or table.get("tool") != "bash"):
+        raise PolicyError(f"{source}: rule {rule_id}: common needs an allow rule for bash")
     fields = {k: table[k] for k in ("tool", "effect", "floor", "read_only", "network", "sandbox", "expansions", "common", "reason")
               if k in table}
     for scope in scopes:
@@ -328,11 +330,13 @@ class Policy:
                     if effect == "ask" and self._mode == "plan":
                         return Decision("deny", "plan-mode", "plan mode runs only what a read-only rule allows")
                     return verdict
-        if tool == "bash" and line is None and not shellsplit.plain(units[0].raw):
+        if line is not None:
+            return Decision("allow", line.id, line.reason)
+        if tool == "bash" and not shellsplit.plain(units[0].raw):
             if self._mode == "plan":
                 return Decision("deny", "plan-mode", "plan mode runs only plain command lines")
             return Decision("ask", "not-plain", "rules allow only plain command lines")
-        if not verdicts and line is None:   # nothing but a comment, or cd to the work tree
+        if not verdicts:   # nothing but a comment, or cd to the work tree
             return Decision("deny" if self._mode == "plan" else "ask", "no-rule", "no rule allows this")
         return Decision("allow", ", ".join(dict.fromkeys(v.rule for v in verdicts)),
                         "; ".join(dict.fromkeys(v.reason for v in verdicts if v.reason)))

@@ -14,7 +14,7 @@ from h2609 import cli, question
 from h2609.acp import Session
 from h2609.answers import Answers
 from h2609.cli import build_agent, build_policy
-from h2609.policy import PolicyError
+from h2609.policy import DEFAULT_POLICY, PolicyError, load_rules
 from h2609.provider import Response, ScriptedModel, text, tool_use
 from h2609.sandbox import Sandbox, platform_sandbox
 from tests.test_acp import Workdir as Editor
@@ -72,6 +72,17 @@ class Asking(Kept):
         self.assertEqual(self.effect("pytest -q", mode="plan"), "deny")
 
 
+    def test_req18_every_built_in_rule_that_allows_a_command_is_off_by_default(self):
+        self.assertEqual([r.id for r in load_rules(DEFAULT_POLICY) if r.effect == "allow" and r.tool in ("bash", "*") and not r.common], [])
+
+    def test_req22_a_rule_that_denies_cannot_be_marked_common(self):
+        for line in ("floor = true", 'effect = "deny"', 'effect = "ask"'):
+            (self.own / "policy.toml").write_text(
+                f'[[rule]]\nid = "r"\ntool = "bash"\n{line}\ncommon = true\ncommand = "^make"\nmatch = ["make"]\nno_match = ["ls"]\n')
+            with self.assertRaisesRegex(PolicyError, "common needs an allow rule"):
+                self.policy()
+
+
 class Keeping(Kept):
     def test_req19_an_answer_is_for_exactly_one_line_in_one_project(self):
         odd = "echo $(date) > 'a\nb'; pytest -q"
@@ -91,7 +102,7 @@ class Keeping(Kept):
         self.assertEqual(self.asked, ["make"])   # once
         self.assertEqual(self.effect("make"), "deny")
         self.assertEqual(self.effect("make", mode="plan"), "deny")
-        Answers(self.own).keep(self.work, "ls", "never", True)
+        Answers(self.own).keep(str(self.work), "ls", "never", True)
         self.assertEqual(self.effect("ls"), "deny")   # before a rule that allows
         self.assertEqual(self.effect("ls", sandboxed=False), "deny")
 
@@ -105,7 +116,7 @@ class Keeping(Kept):
 
     def test_req23_a_kept_yes_lifts_no_floor_no_rule_that_denies_and_not_plan_mode(self):
         for command in ("sudo ls", "make", "make x $(y)"):
-            Answers(self.own).keep(self.work, command, "always", False)
+            Answers(self.own).keep(str(self.work), command, "always", False)
         self.assertEqual(self.effect("sudo ls"), "deny")
         self.assertEqual(self.effect("make x $(y)"), "allow")
         self.assertEqual(self.effect("make", mode="plan"), "deny")
@@ -129,7 +140,7 @@ class Keeping(Kept):
         self.assertEqual(self.effect("make"), "ask")
 
     def test_req19_answers_given_at_the_same_time_are_all_kept(self):
-        threads = [threading.Thread(target=Answers(self.own).keep, args=(self.work, f"c{n}", "always", True)) for n in range(20)]
+        threads = [threading.Thread(target=Answers(self.own).keep, args=(str(self.work), f"c{n}", "always", True)) for n in range(20)]
         for thread in threads:
             thread.start()
         for thread in threads:
@@ -140,7 +151,7 @@ class Keeping(Kept):
 
     def test_req19_the_model_cannot_change_the_answers(self):
         path = Answers(self.own).path
-        Answers(self.own).keep(self.work, "ls", "never", True)
+        Answers(self.own).keep(str(self.work), "ls", "never", True)
         before = path.read_bytes()
         for mode in ("default", "bypass"):
             for tool in ("write_file", "search_replace", "read_file"):
@@ -148,7 +159,41 @@ class Keeping(Kept):
         if platform_sandbox():
             done = Sandbox(self.work, self.work.parent / "tmp").run(f"echo x >> '{path}' || rm '{path}' || mv '{path}' x")
             self.assertNotEqual(done.returncode, 0)
+            for name in ("kept.jsonl", "kept.lock"):   # whoever can open the lock can hold it
+                done = Sandbox(self.work, self.work.parent / "tmp").run(f"cat '{path.parent / name}'")
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(done.stdout, "")
         self.assertEqual(path.read_bytes(), before)
+
+    def test_req19_the_directory_is_there_before_a_command_runs(self):
+        self.policy()   # bubblewrap hides only what exists when the command starts
+        self.assertTrue(Answers(self.own).path.parent.is_dir())
+
+    def test_req19_a_project_is_the_directory_and_not_the_way_to_it(self):
+        link = self.work / "link"
+        link.symlink_to(self.work)
+        policy = self.policy("project", "project", work=link)
+        policy.check("bash", {"command": "make"})
+        self.assertEqual(self.effect("make"), "allow")
+        link.unlink()
+        link.symlink_to(self.other)
+        policy.check("bash", {"command": "make x"})
+        self.assertEqual(self.effect("make x"), "allow")
+        self.assertEqual(self.effect("make x", work=self.other), "ask")
+        shouted = self.work.with_name("WORK")
+        if shouted.exists():   # a file system that ignores letter case
+            self.assertEqual(self.effect("make", work=shouted), "allow")
+
+    def test_req21_a_kept_answer_is_named_as_what_decided(self):
+        for command in ("cd .", "# note", "", "make"):
+            number = Answers(self.own).keep(str(self.work), command, "always", True)["id"]
+            self.assertEqual(self.policy().decide("bash", {"command": command}).rule, f"kept-{number}")
+
+    def test_req19_the_number_of_a_deleted_answer_is_not_used_again(self):
+        answers = Answers(self.own)
+        first = answers.keep(str(self.work), "a", "always", True)["id"]
+        answers.forget(first)
+        self.assertGreater(answers.keep(str(self.work), "b", "always", True)["id"], first)
 
 
 class Reviewing(Kept):
@@ -157,8 +202,8 @@ class Reviewing(Kept):
                               stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONPATH": str(ROOT)})
 
     def test_req19_answers_can_be_listed_and_deleted(self):
-        Answers(self.own).keep(self.work, "make\x1b[2K\nx", "always", True)
-        Answers(self.own).keep(self.work, "ls", "never", False)
+        Answers(self.own).keep(str(self.work), "make\x1b[2K\nx", "always", True)
+        Answers(self.own).keep(str(self.work), "ls", "never", False)
         listed = self.cli("--answers-list").stdout.splitlines()
         self.assertEqual(listed, [f'1\talways\tsandbox\t{self.work}\t"make\\u001b[2K\\nx"', f'2\tnever\tno sandbox\t{self.work}\t"ls"'])
         self.assertEqual(self.cli("--answers-forget", "2").stdout, 'forgotten: "ls"\n')
@@ -167,15 +212,20 @@ class Reviewing(Kept):
         self.assertEqual(len(self.cli("--answers-list").stdout.splitlines()), 1)
 
     def test_req19_a_damaged_file_stops_the_start(self):
-        for damage in (b"x\n", b"[]\n", b"{}\n", b"\xff\n", b'{"id": 1, "project": "p", "command": "c", "answer": "yes", "sandbox": true}\n'):
+        Answers(self.own).path.parent.mkdir()
+        for damage in (b"x\n", b"[" * 200_000 + b"\n", b"[]\n", b"{}\n", b"\xff\n", b'{"id": 1, "project": "p", "command": "c", "answer": "yes", "sandbox": true}\n'):
             Answers(self.own).path.write_bytes(damage)
             for done in (self.cli("--no-sandbox", "task"), self.cli("--answers-list")):
                 self.assertIn(done.returncode, (1, 2))
-                self.assertIn("answers.jsonl", done.stderr)
+                self.assertIn("kept.jsonl", done.stderr)
                 self.assertNotIn("Traceback", done.stderr)
 
 
 class Questions(Kept):
+    def test_req19_the_question_warns_that_what_the_command_runs_can_change(self):
+        for words in ("exactly this command line", "what the command runs", "after that has changed"):
+            self.assertIn(words, question.KEPT)
+
     def test_req19_the_question_offers_to_keep_a_command_and_says_what_that_covers(self):
         for typed, meant in (("p", "project"), ("v", "never"), ("a", "always"), ("y", "yes"), ("", "no"), ("x", "no")):
             with mock.patch("sys.stdin", mock.Mock(isatty=lambda: True)), mock.patch("builtins.input", return_value=typed) as asked, \
@@ -189,7 +239,7 @@ class Questions(Kept):
         self.assertNotIn("[p]roject", asked.call_args[0][0])
 
     def test_req19_an_unattended_run_uses_the_kept_answers_and_nothing_else(self):
-        Answers(self.own).keep(self.work, "echo kept", "always", False)
+        Answers(self.own).keep(str(self.work), "echo kept", "always", False)
         model = ScriptedModel([Response([tool_use("a", "bash", command="echo kept"), tool_use("b", "bash", command="echo other")],
                                         "tool_use"), Response([text("done")])])
         build_agent(model, self.work, user_dir=self.own, sandbox=False).run("task")

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import contextlib
 import datetime
 import json
 import os
@@ -23,7 +24,7 @@ from .models import ModelError, make_model
 from .deferred import offer
 from .policies import CostCap, MalformedCap, RepeatCap, TimeCap, TurnCap
 from .actionlog import ActionLog, verify
-from .answers import Answers
+from .answers import Answers, project_of
 from .policy import DEFAULT_POLICY, Policy, PolicyError, common_commands, load_rules
 from .skills import discover, prompt_section, release, skill_tool, trust
 from .skillscan import printable
@@ -92,12 +93,14 @@ def build_policy(cwd: pathlib.Path, mode: str = "default", user_dir: pathlib.Pat
     rules = load_rules(DEFAULT_POLICY, *([own] if own else []))
     kept, keep = (), None
     if user_dir is not None:
-        answers = Answers(user_dir)
-        kept = answers.for_project(cwd, sandboxed)
+        answers, project = Answers(user_dir), project_of(cwd)   # named once: a command can move a link later
+        with contextlib.suppress(OSError):   # bubblewrap can hide only a directory that is there
+            answers.path.parent.mkdir(parents=True, exist_ok=True)
+        kept = answers.for_project(project, sandboxed)
 
         def keep(command: str, answer: str) -> None:
             try:
-                answers.keep(cwd, command, answer, sandboxed)
+                answers.keep(project, command, answer, sandboxed)
             except (OSError, ValueError) as error:
                 print(f"h2609: the answer counts for this session only, it could not be kept: {error}", file=sys.stderr)
     return Policy(rules, mode=mode, ask=ask, workdir=cwd, sandboxed=sandboxed,

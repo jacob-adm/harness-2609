@@ -146,7 +146,7 @@ The limits of both are listed at the end of [the requirements](docs/requirements
 
 | Mode | What runs |
 |---|---|
-| `plan` | Reads, and, in the sandbox, commands a read-only rule allows. The sandbox makes the work tree read-only. |
+| `plan` | Reads, and commands a read-only rule allows. The built-in ones are off without the sandbox (see below). The sandbox makes the work tree read-only. |
 | `default` | Reads, and what a rule of yours or a kept answer allows. Anything else is asked about at the terminal; with no terminal it is refused. |
 | `bypass` | Everything, with no questions, except what a floor rule refuses. |
 
@@ -159,7 +159,7 @@ only for the file tools: for commands the sandbox protects them, and `--no-sandb
 
 **Every shell command is asked about in default mode.** You can allow it once, for this session or always in this
 project, or refuse it once or always in this project. The last kind is kept for exactly that command line in that
-directory, in `~/.config/h2609/answers.jsonl`, and the next run does not ask again:
+directory, in `~/.config/h2609/answers/`, and the next run does not ask again:
 
 ```
 h2609 --answers-list
@@ -173,7 +173,8 @@ that denies, or plan mode. Without a terminal, commands that you have not allowe
 To let common commands run without a question, such as `ls`, `git status` and, in the sandbox, `pytest`, `npm test` or
 `make test`, put `common_commands = true` at the top of `policy.toml`. The rules that decide this read the text of a command. Reviewers found
 disguised commands that such rules let through ([review](docs/review.md)), so they are off by default. They are
-in force in plan mode with the sandbox, where a command can write only to a temporary directory and has no network.
+in force in plan mode with the sandbox, where a command can write only to a temporary directory and has no network. In plan
+mode without the sandbox, only `common_commands = true` or a rule of yours with `read_only = true` allows a command.
 
 You can also allow commands by a pattern. Put a rule in `policy.toml`:
 

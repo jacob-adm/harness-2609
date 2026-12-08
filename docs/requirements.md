@@ -189,12 +189,12 @@ open.
 | REQ-15 | `tests/test_harness.py` `Compacting.test_req15_*` | passing |
 | REQ-16 | `tests/test_harness.py` `Compacting.test_req16_*`; `tests/test_long_sessions.py` `LongSessions.test_req16_*` | passing |
 | REQ-17 | `tests/test_harness.py` `Dependencies.test_req17_req30_*`; `tests/test_harness.py` `Tools.test_req17_*` | passing |
-| REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*`, `tests/test_question.py` `AtATerminal.test_req18_*` | passing |
-| REQ-19 | `tests/test_policy.py` `Scopes.*`; `tests/test_wrong_input.py` `ForThisSession.test_req19_*`; `tests/test_details.py` `Answers.test_req19_*`; `tests/test_ordinary_use.py` `Session.test_req19_*` | passing |
-| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*`; `tests/test_secrets.py` `Secrets.test_req20_*`, `FromTheCommandLine.test_req20_*`; `tests/test_start_and_log.py` `Start.test_req20_*`; `tests/test_details.py` `Credentials.test_req20_*`; `tests/test_ordinary_use.py` `Ends.test_req20_*`, `LocalSockets.test_req20_*` | passing on macOS and Linux |
+| REQ-18 | `tests/test_policy.py` `Modes.test_req18_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req18_*`, `tests/test_question.py` `AtATerminal.test_req18_*`, `tests/test_answers.py` `Asking.test_req18_*` | passing |
+| REQ-19 | `tests/test_policy.py` `Scopes.*`; `tests/test_wrong_input.py` `ForThisSession.test_req19_*`; `tests/test_details.py` `Answers.test_req19_*`; `tests/test_ordinary_use.py` `Session.test_req19_*`; `tests/test_answers.py` `Keeping.test_req19_*`, `Reviewing.test_req19_*`, `Questions.test_req19_*`, `InTheEditor.test_req19_*` | passing |
+| REQ-20 | `tests/test_sandbox_log.py` `RealSandbox.test_req20_*`, `StandardInput.*`, `EndOfCommand.test_req20_*`, `FileToolLimits.*`, `SandboxSetup.*`; `tests/test_secrets.py` `Secrets.test_req20_*`, `FromTheCommandLine.test_req20_*`; `tests/test_start_and_log.py` `Start.test_req20_*`; `tests/test_details.py` `Credentials.test_req20_*`; `tests/test_ordinary_use.py` `Ends.test_req20_*`, `LocalSockets.test_req20_*`; `tests/test_answers.py` `Keeping.test_req20_*` | passing on macOS and Linux |
 | REQ-21 | `tests/test_sandbox_log.py` `Log.test_req21_*`; `tests/test_start_and_log.py` `EveryCall.test_req21_*`, `OverTheProtocol.test_req21_*`; `tests/test_wrong_input.py` `Calls.test_req21_*`, `Ending.test_req21_*`; `tests/test_ordinary_use.py` `Ends.test_req21_*`, `Kept.test_req21_*` | passing |
 | REQ-22 | `tests/test_policy.py` `PolicyFile.test_req22_*`, `tests/test_sandbox_log.py` `RealSandbox.test_req22_*`; `tests/test_start_and_log.py` `Start.test_req22_*`; `tests/test_wrong_input.py` `Files.test_req22_*`; `tests/test_details.py` `Rules.test_req22_*`; `tests/test_ordinary_use.py` `Session.test_req22_*` | passing |
-| REQ-23 | `tests/test_policy.py` `Floor.test_req23_*`; `tests/test_wrong_input.py` `Files.test_req23_*` | passing |
+| REQ-23 | `tests/test_policy.py` `Floor.test_req23_*`; `tests/test_wrong_input.py` `Files.test_req23_*`; `tests/test_answers.py` `Keeping.test_req23_*` | passing |
 | REQ-24 | `tests/test_acp.py` `SingleAgent.test_req24_*` | passing |
 | REQ-25 | `tests/test_acp.py` `OverStdio.test_req25_*`, `Sessions.test_req25_*`; `tests/test_question.py` `InAnEditor.test_req25_*`; `tests/test_wrong_input.py` `Calls.test_req25_*`, `Editor.test_req25_*`; `tests/test_details.py` `StopReasons.test_req25_*`; `tests/test_ordinary_use.py` `Cancelled.test_req25_*` | passing |
 | REQ-26 | `tests/test_acp.py` `SingleAgent.test_req26_*` | passing |
@@ -255,10 +255,10 @@ Limits of the policy rows, which the tests do not hide:
 - REQ-19: an answer that is kept for a project is for one command line, character for character, in one
   directory. It is tied to the path: another project put in the same place gets the same answers. It does not cover the
   content of the files that the command runs, so a command such as `./build.sh` runs what the file holds at the time. With
-  `--no-sandbox` a command that runs can change the file with the answers. In bypass mode "never" does not count, like other rules that deny.
+  `--no-sandbox` a command that runs can read and change the file with the answers. In bypass mode "never" does not count, like other rules that deny.
 - REQ-19: an answer for the session covers the exact command line as a whole and not its parts, the same
   tool on the same file, or every call of an MCP tool, whatever its arguments.
-  Such an answer goes before a rule that asks, and not before one that denies.
+  Such an answer, and one kept for a project, goes before a rule that asks, and not before one that denies.
 - REQ-19: there is no web tool, so the URL scope applies to URLs among the words of a `bash`
   command. The four levels are tool-wide and tool-specific rules in a file, session rules, and
   the answer of the person asked.

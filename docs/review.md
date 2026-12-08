@@ -232,9 +232,27 @@ The test of the controls and the fifth and sixth pass each found commands that t
 Since then those rules are off by default. Every shell command is asked about, and the answer can be kept for exactly that line
 in that project ([README](../README.md)).
 
+## Seventh pass
+
+A ninth reviewer worked on commit `39c510b`, in which every command is asked about and answers can be kept. It found no way to
+run a command in default mode without a question, and no way for a command in the sandbox to change the answers. Its verdict
+was that the change was not ready until the first three findings were dealt with.
+
+| Severity | Finding | What changed |
+|---|---|---|
+| Medium | Commands in the sandbox could read the kept answers of every project, in plan mode without a question. They could also hold the lock and delay another session. | The answers have a directory of their own, which is on the list of credential paths. |
+| Medium | Nine of 19 deliberate changes were not caught by a test, among them taking `common` off a built-in rule. | Tests for all nine. |
+| Low | An allowed `cd .`, comment or empty line was logged without the name of a rule. | The answer is named. |
+| Low | `common = true` on a rule that denies turned that rule off. | Such a rule stops the start. |
+| Low | The project was named when the answer was given, so a moved link could change it. On macOS another letter case was another project. | It is named once at the start, as it is on the disk. |
+| Low | The number of a deleted answer was used again. A damaged file could end in a traceback. | Neither happens. |
+| Low | Documents: plan mode without the sandbox, rules that ask, the list of tests. | Corrected. |
+
+If the file with the answers is a link, the next answer replaces the link with a file.
+
 ## What has not been reviewed
 
-- **No reviewer has seen the changes made after the sixth pass.** Each pass so far found faults in the changes made after the
+- **No reviewer has seen the changes made after the seventh pass.** Each pass so far found faults in the changes made after the
   one before it.
 - No person has tested the safety controls. The agents that did used harmless data on one Mac and in
   Linux containers. They did not test the Keychain, the clipboard, Apple events, a file changed between the
