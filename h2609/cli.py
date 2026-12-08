@@ -208,7 +208,11 @@ def start(argv: list[str] | None = None) -> int:
                              "bypass: no questions, floor rules still apply")
     args = parser.parse_args(argv)
     if args.verify_log:
-        ok, message = verify(pathlib.Path(args.verify_log))
+        try:
+            ok, message = verify(pathlib.Path(args.verify_log))
+        except (OSError, UnicodeDecodeError) as error:
+            print(f"h2609: the log cannot be read: {error}", file=sys.stderr)
+            return 2
         print(message)
         return 0 if ok else 1
     user_dir = pathlib.Path.home() / ".config" / "h2609"

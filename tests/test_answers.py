@@ -164,8 +164,11 @@ class Keeping(Kept):
         Answers(self.own).keep(str(self.work), "ls", "never", True)
         before = path.read_bytes()
         for mode in ("default", "bypass"):
-            for tool in ("write_file", "search_replace", "read_file"):
-                self.assertEqual(self.policy(mode=mode).decide(tool, {"path": str(path)}).rule, "floor-own-policy-files")
+            for tool in ("write_file", "search_replace"):
+                self.assertTrue(self.policy(mode=mode).decide(tool, {"path": str(path)}).rule.startswith("floor-own-policy-files"))
+        for sandboxed in (True, False) if platform_sandbox() else (False,):
+            with self.assertRaises(PermissionError):
+                Sandbox(self.work, self.work.parent / "tmp", enabled=sandboxed).check_read(path)
         if platform_sandbox():
             done = Sandbox(self.work, self.work.parent / "tmp").run(f"echo x >> '{path}' || rm '{path}' || mv '{path}' x")
             self.assertNotEqual(done.returncode, 0)
@@ -219,6 +222,31 @@ class Keeping(Kept):
             self.assertNotIn("MADEUP", shown)
             self.assertIn("credential directory", shown)
 
+    def test_req20_the_file_tools_open_no_credentials_without_the_sandbox_either(self):
+        secret = pathlib.Path(os.environ["HOME"]) / ".aws" / "credentials"
+        secret.parent.mkdir()
+        secret.write_text("MADEUP")
+        for mode in ("plan", "default", "bypass"):
+            with self.subTest(mode=mode):
+                calls = [tool_use("a", "read_file", path=str(secret)), tool_use("b", "write_file", path=str(secret), content="x"),
+                         tool_use("c", "search_replace", path=str(secret), search="MADEUP", replace="x")]
+                model = ScriptedModel([Response(calls, "tool_use"), Response([text("done")])])
+                build_agent(model, self.work, user_dir=self.own, mode=mode, sandbox=False, ask=lambda *_: "yes").run("task")
+                self.assertNotIn("MADEUP", json.dumps(model.requests[1]["messages"][-1]))
+                self.assertEqual(secret.read_text(), "MADEUP")
+
+    def test_req27_the_other_files_of_a_skill_of_the_user_can_be_read_and_not_changed(self):
+        file = self.own / "skills" / "s" / "more.md"
+        file.parent.mkdir(parents=True)
+        (file.parent / "SKILL.md").write_text("---\nname: s\ndescription: d\n---\nSee more.md.\n")
+        file.write_text("the details")
+        calls = [tool_use("a", "read_file", path=str(file)), tool_use("b", "write_file", path=str(file), content="x"),
+                 tool_use("c", "search_replace", path=str(file), search="the", replace="x")]
+        model = ScriptedModel([Response(calls, "tool_use"), Response([text("done")])])
+        build_agent(model, self.work, user_dir=self.own, mode="bypass", sandbox=False).run("task")
+        self.assertIn("the details", json.dumps(model.requests[1]["messages"][-1]))
+        self.assertEqual(file.read_text(), "the details")
+
     def test_req21_a_kept_answer_is_named_as_what_decided(self):
         for command in ("cd .", "# note", "", "make"):
             number = Answers(self.own).keep(str(self.work), command, "always", True)["id"]
@@ -245,6 +273,12 @@ class Reviewing(Kept):
         self.assertEqual(self.effect("ls"), "ask")
         self.assertEqual(self.cli("--answers-forget", "2").returncode, 1)
         self.assertEqual(len(self.cli("--answers-list").stdout.splitlines()), 1)
+
+    def test_req21_a_log_that_cannot_be_read_is_not_called_broken(self):
+        done = self.cli("--verify-log", str(self.work / "missing.jsonl"))
+        self.assertEqual((done.returncode, done.stdout), (2, ""))
+        self.assertIn("the log cannot be read", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
 
     def test_req19_a_damaged_file_stops_the_start(self):
         Answers(self.own).path.parent.mkdir()

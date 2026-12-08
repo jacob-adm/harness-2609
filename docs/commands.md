@@ -15,7 +15,7 @@ error.
 | `--max-cost N` | Cost of a run in US dollars, computed from the prices in the model data. Default: 5.00. |
 | `--max-seconds N` | Wall-clock time of a run. Default: 1800. |
 | `--pass-env NAME` | Let commands see this environment variable. Repeat it for more. |
-| `--no-sandbox` | Run commands without the operating system's sandbox. |
+| `--no-sandbox` | Run commands without the operating system's sandbox, and let the file tools write outside the work tree. The file tools still cannot open the credential paths. |
 | `--acp` | Serve the Agent Client Protocol on standard input and output. The other options apply to every session. |
 
 ## Other commands
@@ -57,7 +57,7 @@ h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the 
 |---|---|
 | 0 | The run ended with an answer, and the check passed if there was one. Other commands: done. |
 | 1 | `--verify-log` found a broken chain, or a list, trust, release, accept, reject or forget command failed. |
-| 2 | The run was stopped by a cap, ended with an error or did not pass the check, or it did not start because of a wrong option, rule or model, or a missing sandbox. |
+| 2 | The run was stopped by a cap, ended with an error or did not pass the check, or it did not start because of a wrong option, rule, model or MCP file, or a missing sandbox. `--verify-log`: the file cannot be read. |
 | 130 | Interrupted, by Ctrl-C or a signal to end. |
 
 ## Files
@@ -68,6 +68,9 @@ h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the 
 | `~/.config/h2609/policy.toml` | Rules of your own, and `common_commands`. |
 | `~/.config/h2609/mcp.json` | MCP servers. |
 | `~/.config/h2609/skills/` | Skills that are trusted. |
+| `~/.config/h2609/trusted-skill-dirs.txt` | Directories trusted with `--skills-trust`. Delete a line to end the trust. |
+| `~/.config/h2609/released-skills.txt` | Skills released with `--skills-release`. Delete a line to end the release. |
+| `~/.config/h2609/AGENTS.md`, `CLAUDE.md` | Context for every project. |
 | `~/.config/h2609/answers/` | Kept answers. |
 | `~/.config/h2609/memory-inbox.jsonl` | Proposed facts. |
 | `~/.local/state/h2609/runs/` | One log for each run or editor session. |

@@ -21,7 +21,7 @@ Let the person who owns the machine decide what may run unattended. Do not choos
 | Reading only | `--mode plan` |
 | Certain commands | Answer once at a terminal with "always in this project", or add a rule to `policy.toml`. |
 | Common read and test commands | `common_commands = true` in `policy.toml` |
-| Changes to files | A rule for `write_file` and `search_replace` with a `path` |
+| Changes to files | Two [rules](permissions.md#rules) with a `path`, one for `write_file` and one for `search_replace` |
 | No questions at all | `--mode bypass`, with the sandbox on, in a repository whose state is committed |
 
 `--no-sandbox` is also the person's decision. Do not add it because the sandbox refused something.

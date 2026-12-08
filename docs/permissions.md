@@ -10,14 +10,14 @@ What decides whether a tool call runs, is asked about or is refused.
 |---|---|
 | `plan` | Reads, and commands a read-only rule allows. The built-in ones are off without the sandbox (see [Common commands](#common-commands)). The sandbox makes the work tree read-only. |
 | `default` | Reads, and what a rule of yours or a kept answer allows. Anything else is asked about at the terminal; with no terminal it is refused. |
-| `bypass` | Everything, with no questions, except what a floor rule refuses. |
+| `bypass` | Everything, with no questions, except what a floor rule refuses and commands that the harness cannot read. Your own rules that deny count only with `floor = true`, and an answer "never" does not count. |
 
 ## Questions and kept answers
 
 **Every shell command is asked about in default mode.** You can allow it once, for this session or
-always in this project, or refuse it once or always in this project. The last kind is kept for
-exactly that command line in that directory, in `~/.config/h2609/answers/`, and the next run does
-not ask again:
+always in this project, or refuse it once or always in this project. An answer "always in this
+project" or "never in this project" is kept for exactly that command line in that directory, in
+`~/.config/h2609/answers/`, and the next run does not ask again:
 
 ```
 h2609 --answers-list
@@ -52,8 +52,9 @@ Rules are data in [`h2609/default_policy.toml`](../h2609/default_policy.toml), p
 `~/.config/h2609/policy.toml`. Every rule with a pattern carries examples that must match and
 examples that must not; the harness refuses to start if an example disagrees with its rule. Floor
 rules (recursive delete of system or home directories, disk tools, elevated privileges, piping into
-a shell, force push, power commands) hold in every mode. So do those for SSH and policy files, but
-only for the file tools: for commands the sandbox protects them, and `--no-sandbox` does not.
+a shell, force push, power commands) hold in every mode. So do those for SSH files and for changes
+to the harness's own files, but only for the file tools. For commands the sandbox protects these
+files, and with `--no-sandbox` nothing does.
 
 You can also allow commands by a pattern. Put a rule in `policy.toml`:
 
@@ -71,20 +72,34 @@ no_match = ["./run-tests --delete", "./deploy"]
 | Field | Meaning |
 |---|---|
 | `id` | The name of the rule in the log. |
-| `tool` | `bash`, `read_file`, `write_file`, `search_replace`, an MCP tool as `mcp__SERVER__TOOL`, or `*`. |
+| `tool` | `bash`, `read_file`, `write_file`, `search_replace`, `load_skill`, `propose_memory`, `tool_search`, an MCP tool as `mcp__SERVER__TOOL`, or `*`. |
 | `effect` | `deny` (the default), `ask` or `allow`. |
 | `command`, `url`, `path` or `raw` | The pattern, one of the four. The first two and `raw` are regular expressions, `path` is a file pattern. `raw` is matched against the whole command line and can only deny. |
 | `match`, `no_match` | Examples. Needed with a pattern. |
 | `reason` | Told to the model when the rule refuses a call. |
 | `floor` | The rule holds in every mode. For rules that deny. |
 | `read_only` | The rule also counts in plan mode. |
-| `network` | Commands that the rule allows get the network. |
+| `network` | Gives the network to a line that is plain and in which every command matches such a rule. Needs `command` or `url`. A yes to a question does not give a command the network. |
 | `sandbox` | The rule counts only when commands run in the sandbox. |
 | `expansions` | The rule also covers words that the shell may turn into an option. |
 | `common` | The rule counts only where the common commands do. |
 
-A rule that denies goes before an answer, an answer before a rule that asks, and that before a rule
-that allows.
+In default and plan mode a rule that denies goes before an answer, an answer before a rule that
+asks, and that before a rule that allows. In plan mode an answer that allows does not count.
+
+`path` is matched against the absolute path of the file, so begin it with `/`, `~` or `*`. `*` also
+matches `/`. A rule names one tool, so to allow all changes below a directory, write this rule and
+the same one for `search_replace`:
+
+```toml
+[[rule]]
+id = "write-in-src"
+tool = "write_file"
+effect = "allow"
+path = "~/project/src/*"
+match = ["~/project/src/a.py", "~/project/src/deep/b.py"]
+no_match = ["~/project/setup.py"]
+```
 
 ## How a command line is read
 

@@ -42,19 +42,28 @@ chained by hashes:
 - On Linux, Bubblewrap (`bwrap`), allowed to create user namespaces. Ubuntu 24.04 needs
   `sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or a profile for `bwrap`. macOS has its
   sandbox built in.
-- A model: an Anthropic API key or the sign-in of the `ant` command-line tool, or a server that
-  speaks the OpenAI chat-completions protocol, such as a local one.
+- A model. The default is `claude-opus-5-5` from Anthropic, with an API key in `ANTHROPIC_API_KEY`
+  or the sign-in of the `ant` command-line tool. A server that speaks the OpenAI chat-completions
+  protocol, such as a local one, works too.
 - One Python dependency, `anthropic`, which pip installs.
 
 ## Install
 
-From GitHub:
+Install into a virtual environment. The Python of Homebrew, Debian and Ubuntu refuses to install
+packages for the whole system.
+
+```
+python3 -m venv ~/.venvs/h2609
+. ~/.venvs/h2609/bin/activate
+```
+
+Then from GitHub:
 
 ```
 pip install git+https://github.com/jacob-adm/harness-2609
 ```
 
-From a clone:
+Or from a clone:
 
 ```
 git clone https://github.com/jacob-adm/harness-2609
@@ -109,7 +118,14 @@ option, the files the harness uses and the exit status.
 
 ## Quick start
 
-Let it look and change nothing:
+With the default model, set the key first. A run stops at a cost of 5 US dollars, checked between
+model calls, unless `--max-cost` says otherwise.
+
+```sh
+export ANTHROPIC_API_KEY=...
+```
+
+In the directory of a project, let it look and change nothing:
 
 ```sh
 h2609 --mode plan "Explain how this project is tested."
@@ -121,16 +137,17 @@ Fix something, with your project's own test command as the check:
 h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the bug."
 ```
 
-Use a local model. Put an entry in `~/.config/h2609/models.json`:
+Use a local model. Put an entry in `~/.config/h2609/models.json`. The name of the entry is sent to
+the server as the name of the model, so use the server's own name for it:
 
 ```json
-{"models": {"my-local-model": {"provider": "openai-compatible",
-                               "base_url": "http://localhost:11434/v1",
-                               "context_window": 32000, "max_tokens": 4000}}}
+{"models": {"gpt-oss:20b": {"provider": "openai-compatible",
+                            "base_url": "http://localhost:11434/v1",
+                            "context_window": 32000, "max_tokens": 4000}}}
 ```
 
 ```sh
-h2609 --model my-local-model "Add a docstring to every function in calc.py."
+h2609 --model gpt-oss:20b "Add a docstring to every function in calc.py."
 ```
 
 The task, the files the model reads and the output of every command go to the provider of the model

@@ -80,7 +80,16 @@ no_match = ["~/project/ssh.md", "/tmp/.ssh-notes"]
 
 [[rule]]
 id = "floor-own-policy-files"
-tool = "*"
+tool = "write_file"
+floor = true
+path = "~/.config/h2609/*"
+reason = "this harness's own policy and settings"
+match = ["~/.config/h2609/policy.toml"]
+no_match = ["~/.config/other/policy.toml"]
+
+[[rule]]
+id = "floor-own-policy-files-edit"
+tool = "search_replace"
 floor = true
 path = "~/.config/h2609/*"
 reason = "this harness's own policy and settings"

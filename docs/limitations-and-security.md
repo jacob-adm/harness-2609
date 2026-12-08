@@ -9,8 +9,9 @@ and no person has tested them ([review](review.md)).
 - The sandbox confines commands. The rules do not: they read text, and text can be disguised.
 - In default mode no command runs and no file is changed before you have seen the call, or have
   allowed it by an answer or a rule.
-- `--no-sandbox` and `--mode bypass` each take one of these away. With both, only the floor rules
-  are left, and they can be evaded. Use that in a throwaway machine or container.
+- The file tools cannot open the credential paths, in any mode.
+- `--no-sandbox` takes away the first of these and `--mode bypass` the second. With both, only the
+  floor rules are left, and they can be evaded. Use that in a throwaway machine or container.
 
 ## The sandbox
 
@@ -27,9 +28,10 @@ that holds credential paths or the harness's own rules and logs.
 
 The task, the context files, every file the model reads and the output of every command go to the
 provider of the model you choose. Reading is allowed without a question, outside the work tree too,
-except for the credential paths. Commands get a short list of ordinary environment variables and not
-your API keys; `--pass-env NAME` adds one. A secret in another file, such as a shell profile or a
-`.env`, can be read and would be sent.
+except for the credential paths, the kept answers and the logs. With `--no-sandbox` these are closed
+to the file tools only, and a command that runs can read them. Commands get a short list of ordinary
+environment variables and not your API keys; `--pass-env NAME` adds one. A secret in another file,
+such as a shell profile or a `.env`, can be read and would be sent.
 
 Output from tools is wrapped in `<untrusted-content>` markers before the model sees it, and a marker
 inside the output is neutralised. The markers do not stop a model from following instructions it
@@ -42,8 +44,8 @@ rule that decided it. Each entry carries the hash of the one before. The run pri
 and final hash, and `h2609 --verify-log FILE` checks the chain. In an editor each session has its
 own log, and the hashes are printed to standard error when the server ends, unless it is killed
 outright. The log holds the arguments of each call in plain text, up to 2,000 characters of each
-text in them, so treat it like the files you work on. With the sandbox on, the file tools and
-commands cannot read the logs.
+text in them, so treat it like the files you work on. The file tools cannot read the logs, and
+neither can commands in the sandbox.
 
 ## Policy and command lines
 
@@ -149,7 +151,8 @@ commands cannot read the logs.
 - The network is granted to a whole `bash` call or not at all. Once granted, the command can reach
   any host: there is no filtering by host.
 - The file tools run in the harness process. They are held to the same limits by a check on the
-  resolved path, not by the operating system.
+  resolved path, not by the operating system. With `--no-sandbox` the limit on reading stays and the
+  limit on writing is gone, so a write outside the work tree is only a matter of mode and rules.
 - Commands that write outside the work tree as a side effect, such as package managers filling a
   cache in the home directory, fail under the sandbox.
 - A command's processes are stopped when the command ends or times out, so a server started in the

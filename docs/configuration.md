@@ -6,22 +6,24 @@ in the sandbox cannot write there.
 ## Models
 
 Model calls go to the Anthropic API through its Python client, which finds an API key in the
-environment or the sign-in of the `ant` command-line tool. The default model and its limits are in
-`h2609/models.json`.
+environment or the sign-in of the `ant` command-line tool. The key is read from `ANTHROPIC_API_KEY`.
+The default model is `claude-opus-5-5`.
 
 Everything that differs between models is in `h2609/models.json`. To add a model, or a server that
 speaks the OpenAI chat-completions protocol, put an entry in `~/.config/h2609/models.json`:
 
 ```json
-{"models": {"my-local-model": {"provider": "openai-compatible",
-                               "base_url": "http://localhost:11434/v1",
-                               "context_window": 32000, "max_tokens": 4000}}}
+{"models": {"gpt-oss:20b": {"provider": "openai-compatible",
+                            "base_url": "http://localhost:11434/v1",
+                            "context_window": 32000, "max_tokens": 4000}}}
 ```
 
-Then run `h2609 --model my-local-model "..."`. `api_key_env` names an environment variable that
-holds a key, if the server needs one. `input_per_mtok` and `output_per_mtok` are its prices per
-million tokens; without them a run costs nothing and the cost cap never acts. `compaction_buffer` is
-how many tokens to keep free before the conversation is compacted.
+Then run `h2609 --model gpt-oss:20b "..."`. The name of the entry is sent to the server as the name
+of the model. To use an entry without `--model`, put `"default": "gpt-oss:20b"` next to `"models"`.
+`api_key_env` names an environment variable that holds a key, if the server needs one.
+`input_per_mtok` and `output_per_mtok` are its prices per million tokens; without them a run costs
+nothing and the cost cap never acts. `compaction_buffer` is how many tokens to keep free before the
+conversation is compacted.
 
 The default model's entry has `refusal_fallback` on: if the model declines a request, the vendor's
 service may answer with another model.
