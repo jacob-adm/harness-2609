@@ -250,9 +250,23 @@ was that the change was not ready until the first three findings were dealt with
 
 If the file with the answers is a link, the next answer replaces the link with a file.
 
+## Eighth pass
+
+A tenth reviewer worked on commit `3b5c8b7`, on the fixes of the pass before and on the claims of the README. Its verdict was that the
+project was not ready for a release.
+
+| Severity | Finding | What changed |
+|---|---|---|
+| High | A link named `x` in a directory gave it the kept answers of the project that the link led to. The fix for letter case in the pass before had brought this in. | A project is named by its directory and by nothing in it. |
+| Medium | A link `x` to itself stopped the harness with a traceback. The same cause. | The same change. |
+| Low | The kept answers could not be read by commands, but the logs, which hold the same command lines of every project, could. | With the sandbox on, the file tools and commands cannot read the logs. |
+
+The first finding was reproduced before it was fixed. The reviewer found no other claim in the README that the code did not back.
+It did not test every claim; among others it left out live models, a real editor and Bubblewrap as an ordinary user.
+
 ## What has not been reviewed
 
-- **No reviewer has seen the changes made after the seventh pass.** Each pass so far found faults in the changes made after the
+- **No reviewer has seen the changes made after the eighth pass.** Each pass so far found faults in the changes made after the
   one before it.
 - No person has tested the safety controls. The agents that did used harmless data on one Mac and in
   Linux containers. They did not test the Keychain, the clipboard, Apple events, a file changed between the

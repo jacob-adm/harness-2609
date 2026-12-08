@@ -12,14 +12,14 @@ import json
 import os
 import pathlib
 
-from .policy import real_path
+from .policy import name_on_disk
 
 KINDS = {"id": int, "project": str, "command": str, "answer": str, "sandbox": bool}
 
 
 def project_of(workdir: pathlib.Path) -> str:
     """The name of a work tree: its path without links and, on macOS, in the letter case it has on the disk."""
-    return str(real_path(pathlib.Path(workdir).resolve() / "x").parent)
+    return str(name_on_disk(pathlib.Path(workdir).resolve()))   # nothing in the directory has a say in this
 
 
 class Answers:

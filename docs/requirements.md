@@ -285,7 +285,7 @@ Limits of the sandbox and log rows:
   Ubuntu 24.04). [What was tested](testing.md) says how.
 - macOS: `sandbox-exec` ships with the system and Apple marks it deprecated. The sandbox depends
   on it.
-- Reads are not confined, except for a fixed list of credential paths (`h2609/sandbox_limits.toml`).
+- Reads are not confined, except for a fixed list of credential paths, the kept answers and the logs (`h2609/sandbox_limits.toml`).
   A command can read other files the user can read, shell profiles and `.env` files included.
 - Commands get a fixed list of environment variables (`h2609/sandbox_limits.toml`) and those named with
   `--pass-env`, with `--no-sandbox` too. On macOS a program in the sandbox can still read the
