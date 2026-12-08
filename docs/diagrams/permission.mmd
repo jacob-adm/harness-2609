@@ -1,0 +1,26 @@
+flowchart TD
+    S["Tool call"] --> F{{"A floor rule matches?"}}
+    F -- yes --> D["Denied"]
+    F -- no --> N{{"Not in bypass mode, and a deny rule<br/>or a kept 'never' matches?"}}
+    N -- yes --> D
+    N -- no --> R{{"A command that<br/>cannot be read?"}}
+    R -- "plan or bypass mode" --> D
+    R -- "default mode" --> L
+    R -- "no" --> B{{"Mode?"}}
+    B -- bypass --> A["Allowed"]
+    B -- plan --> P{{"A read-only rule allows<br/>every part of it?"}}
+    P -- yes --> A
+    P -- no --> D
+    B -- default --> J{{"Each command in the line,<br/>or the file, is judged"}}
+    J -- "one is denied" --> D
+    J -- "rules allow all of it,<br/>and the line is plain" --> A
+    J -- "anything else" --> L{{"Allowed before<br/>by an answer?"}}
+    L -- yes --> A
+    L -- no --> Q{{"Someone to ask?"}}
+    Q -- no --> D
+    Q -- yes --> W["The person answers"]
+    W -- "once, for the session,<br/>or always in this project" --> A
+    W -- "no, or never in this project" --> D
+    class D stop
+    class A good
+    class F,N enforced

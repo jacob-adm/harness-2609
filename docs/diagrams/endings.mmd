@@ -1,0 +1,22 @@
+flowchart LR
+    subgraph CAPS["Checked before every model call"]
+        direction TB
+        C1["50 turns"]
+        C2["5.00 US dollars"]
+        C3["1,800 seconds"]
+        C4["3 faulty answers in a row"]
+        C5["3 turns with the same calls"]
+    end
+    CAPS -- "one is reached" --> X["stopped<br/>exit 2"]
+    C5 -. "someone can be asked<br/>and says go on" .-> G["The run goes on"]
+    M["Final answer"] --> K{{"--check given?"}}
+    K -- no --> A["answered<br/>exit 0"]
+    K -- yes --> R["The harness runs the command"]
+    R -- "exit 0" --> B["answered, check passed<br/>exit 0"]
+    R -- "anything else" --> G
+    V["Model declines"] --> Y["refused<br/>exit 2"]
+    E["Provider fails, or the<br/>conversation cannot fit"] --> Z["error<br/>exit 2"]
+    I["Ctrl-C"] --> J["interrupted<br/>exit 130"]
+    class X,Y,Z,J stop
+    class A,B good
+    class K,C1,C2,C3,C4,C5 enforced

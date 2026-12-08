@@ -1,0 +1,16 @@
+flowchart TD
+    subgraph BEFORE["Before"]
+        direction LR
+        S1["System prompt"] ~~~ F1["First task"] ~~~ P1["Earlier summary,<br/>if there is one"] ~~~ O1["Older messages"] ~~~ T1["Recent messages"]
+    end
+    BEFORE --> Q{{"Within 16,000 tokens of the window,<br/>or overflow reported?"}}
+    Q -- no --> U["Unchanged"]
+    Q -- yes --> M["The model merges the earlier summary<br/>and the older messages"]
+    M -- "no whole summary" --> U
+    M -- "one updated summary" --> AFTER
+    subgraph AFTER["After"]
+        direction LR
+        S2["System prompt"] ~~~ F2["First task"] ~~~ P2["Updated summary"] ~~~ C2["Current task"] ~~~ T2["Recent messages"]
+    end
+    class P2 good
+    class O1 open

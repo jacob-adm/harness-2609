@@ -1,0 +1,31 @@
+flowchart TB
+    P["Person<br/>terminal or editor"]
+    M["Model provider<br/>Claude, or an OpenAI-compatible server"]
+    subgraph H["h2609, the harness process"]
+        L["Agent loop<br/>caps, compaction, finish check"]
+        G{{"Policy<br/>rules, mode, kept answers"}}
+        F["File tools<br/>read_file, write_file, search_replace"]
+        B["bash"]
+        A[("Action log")]
+        E["Skills, memory proposals,<br/>tool search"]
+    end
+    subgraph S["Sandbox of the operating system"]
+        C["Shell command"]
+    end
+    W[("Work tree")]
+    X["MCP servers<br/>outside the sandbox"]
+    P -- task --> L
+    L -- "decision and result" --> A
+    L -- "conversation" --> M
+    M -- "answer or tool calls" --> L
+    L -- "every tool call" --> G
+    G -- "question" --> P
+    G -- allowed --> F
+    G -- allowed --> B
+    G -- allowed --> E
+    G -- allowed --> X
+    B --> C
+    C --> W
+    F -- "paths checked" --> W
+    class G,S,A enforced
+    class X open

@@ -1,0 +1,31 @@
+sequenceDiagram
+    autonumber
+    actor P as Person
+    participant H as Harness
+    participant M as Model
+    participant G as Policy
+    participant S as Sandbox
+    participant A as Action log
+    P->>H: h2609 --check "make test" "Fix the failing test"
+    H->>H: start the sandbox once, load rules and context files
+    H->>M: task
+    M-->>H: read_file calc.py
+    H->>G: may it?
+    G-->>H: allowed by a rule
+    H->>A: decision
+    H->>A: result
+    H->>M: file contents, marked as data
+    M-->>H: search_replace in calc.py
+    H->>G: may it?
+    G->>P: shows the change
+    P-->>G: yes
+    G-->>H: allowed
+    H->>A: decision
+    H->>H: replace the one exact match
+    H->>A: result
+    H->>M: edited
+    M-->>H: final answer
+    H->>S: make test
+    S-->>H: exit 0
+    H->>A: check passed
+    H-->>P: answer, turns, cost, log path and hash
