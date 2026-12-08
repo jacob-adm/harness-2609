@@ -335,6 +335,19 @@ def _after_options(head: str, words: list[Word]) -> list[Word]:
     return words[i:]
 
 
+def behind_wrappers(words: list[str]) -> list[list[str]]:
+    """For text that cannot be read: the words, and what is left without each leading assignment, keyword,
+    wrapper and option. One of them begins with the command, if it is not hidden in another way."""
+    found = []
+    while words:
+        found.append(words)
+        head = words[0].rsplit("/", 1)[-1].lower()
+        if not (head in KEYWORDS or head in PREFIXES or ASSIGNMENT.match(words[0]) or re.match(r"-|\d", words[0])):
+            break
+        words = words[1:]
+    return found
+
+
 def urls(words) -> list[str]:
     """The addresses among the words, also after an option as in --url=..., with scheme and host in small letters."""
     found = (re.search(r"(?:^|=)([A-Za-z][A-Za-z0-9+.-]*://[^/?#]*)(.*)", w, re.S) for w in words)

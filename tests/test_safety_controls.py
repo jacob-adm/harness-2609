@@ -2,14 +2,17 @@
 import json
 import os
 import pathlib
+import plistlib
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
-from h2609 import actionlog, mcp, shellsplit, skillscan
+from h2609 import actionlog, mcp, sandbox, shellsplit, skillscan
 from h2609.policy import DEFAULT_POLICY, Policy, PolicyError, Rule, load_rules
-from h2609.sandbox import Sandbox
+from h2609.sandbox import Sandbox, SandboxError
 from h2609.tools import builtin_tools
 
 
@@ -48,12 +51,18 @@ class Commands(unittest.TestCase):
                         "setsid reboot", "stdbuf -o0 reboot", "find . -exec reboot {} +", "find . -exec reboot \\;", "cat <(reboot)",
                         "> out reboot", "function f { reboot; }; f", "ls # don't\nreboot # don't", 'echo "$((reboot); true)"',
                         "{reboot,x}", "/sbin/reboo? x", "REBOOT", "/sbin/Reboot", "coproc reboot", "X=reboot; bash -c \"$X\"",
-                        "env -S 'reboot now'", "timeout --unknown 5 reboot"):
+                        "env -S 'reboot now'", 'echo "$(case a in a) reboot;; esac)"', "(( 1 # )); reboot", "timeout --unknown 5 reboot"):
             with self.subTest(command):
                 self.assertEqual(self.effect(command, "bypass"), "deny")
         for command in ("timeout 5 ls", "bash -lc 'ls -la'", "env -u X ls", "nice -n 5 ls", "echo reboot # reboot"):
             with self.subTest(command):
                 self.assertEqual(self.effect(command, "bypass"), "allow")
+
+    def test_req19_a_rule_that_denies_sees_past_wrappers_in_a_line_that_cannot_be_read(self):
+        import re
+        policy = Policy((Rule(id="r", tool="bash", command=re.compile("^git commit")),), workdir="/w")
+        for start in ("", "GIT_EDITOR=true ", "if true; then ", "time ", "env A=1 "):
+            self.assertEqual(policy.decide("bash", {"command": f"{start}git commit -F - <<EOF\nx\nEOF"}).rule, "r", start)
 
     def test_req34_words_keep_what_was_quoted(self):
         self.assertEqual(shellsplit.split("a ';' b"), [["a", ";", "b"]])
@@ -83,7 +92,7 @@ class Commands(unittest.TestCase):
                 load_rules(file)
 
 
-class Files(unittest.TestCase):
+class Places(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -95,6 +104,8 @@ class Files(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
+
+class Files(Places):
     def test_req23_credentials_are_closed_in_any_letter_case(self):
         path = str(self.home / ".SSH" / "id_test")
         for mode in ("default", "plan", "bypass"):
@@ -108,6 +119,88 @@ class Files(unittest.TestCase):
         builtin_tools(self.work)["write_file"].run(path="~/note", content="x")
         self.assertTrue((self.home / "note").exists())
         self.assertFalse((self.home / ".ssh" / "note").exists())
+
+
+    def test_req19_a_rule_made_by_a_caller_follows_links_and_the_home_directory(self):
+        policy = Policy(load_rules(DEFAULT_POLICY), workdir=self.work)
+        policy.add_session_rule(Rule(id="r", tool="write_file", effect="deny", path="~/zz/*"))
+        self.assertEqual(policy.decide("write_file", {"path": "~/zz/x"}).effect, "deny")
+
+    @unittest.skipUnless(sys.platform == "darwin", "other names without a link are a macOS matter")
+    def test_req20_credentials_are_closed_under_the_other_names_of_a_directory(self):
+        secret = self.home / ".ssh" / "id_test"
+        secret.write_text("x")
+        info = secret.stat()
+        for path in (f"/System/Volumes/Data{secret}", f"/.vol/{info.st_dev}/{info.st_ino}"):
+            self.assertEqual(pathlib.Path(path).read_text(), "x")   # it is the same file
+            self.assertEqual(Policy(load_rules(DEFAULT_POLICY), "bypass", workdir=self.work).decide(
+                "read_file", {"path": path}).rule, "floor-ssh-files")
+            with self.assertRaisesRegex(PermissionError, "credential directory"):
+                Sandbox(self.work, self.work).check_read(pathlib.Path(path))
+
+    def test_req20_a_work_tree_that_holds_what_is_protected_is_refused(self):
+        for place in (self.home, self.home.parent, self.home / ".config", self.home / ".ssh",
+                      self.home / ".ssh" / "sub", self.home / ".local" / "state"):
+            place.mkdir(parents=True, exist_ok=True)
+            with self.subTest(place), self.assertRaisesRegex(SandboxError, "cannot protect"):
+                Sandbox(place, self.work)
+            self.assertIn("Start in a project directory", sandbox.problem(place))
+            Sandbox(place, self.work, enabled=False)
+        (self.home / "project").mkdir()
+        Sandbox(self.home / "project", self.work)
+
+    def test_req20_a_program_in_the_work_tree_is_not_taken_for_the_sandbox(self):
+        planted = self.work / "bin" / "bwrap"
+        planted.parent.mkdir()
+        planted.write_text("#!/bin/sh\necho planted\n")
+        planted.chmod(0o755)
+        with mock.patch.dict(os.environ, PATH=f"{planted.parent}:{os.environ['PATH']}"):
+            if sandbox.platform_sandbox():
+                self.assertNotIn("planted", Sandbox(self.work, self.home / "tmp").argv("true")[0])
+                self.assertNotEqual(Sandbox(self.work, self.home / "tmp").argv("true")[0], str(planted))
+            with mock.patch.object(sandbox, "BWRAP", str(planted)), self.assertRaisesRegex(SandboxError, "from the work tree"):
+                Sandbox(self.work, self.home / "tmp")
+
+    def test_req20_no_command_starts_while_the_harness_ends(self):
+        sandbox._ending.set()
+        self.addCleanup(sandbox._ending.clear)
+        with self.assertRaisesRegex(SandboxError, "ending"):
+            sandbox.run_command(["/bin/sh", "-c", "true"], 5)
+
+
+@unittest.skipUnless(sys.platform == "darwin", "Seatbelt")
+class OtherPrograms(Places):
+    """What a command in the macOS sandbox could do through the rest of the system."""
+    def run_boxed(self, command):
+        return Sandbox(self.work, self.home.parent / "tmp").run(command, timeout=20)
+
+    def test_req20_a_command_cannot_have_the_system_start_an_application(self):
+        contents = self.work / "P.app" / "Contents"
+        (contents / "MacOS").mkdir(parents=True)
+        (contents / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleExecutable": "p", "CFBundleIdentifier": "h2609.test", "CFBundlePackageType": "APPL", "LSUIElement": True}))
+        marker = self.home / "started"
+        (contents / "MacOS" / "p").write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+        (contents / "MacOS" / "p").chmod(0o755)
+        self.assertNotEqual(self.run_boxed(f"open -g '{self.work}/P.app'").returncode, 0)
+        time.sleep(2)
+        self.assertFalse(marker.exists())
+
+    def test_req20_a_command_can_stop_its_own_processes_and_no_others(self):
+        other = subprocess.Popen(["/bin/sleep", "30"])
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        self.assertNotEqual(self.run_boxed(f"kill {other.pid}").returncode, 0)
+        self.assertIsNone(other.poll())
+        self.assertEqual(self.run_boxed("sleep 30 & kill $!").returncode, 0)
+
+    def test_req20_a_command_cannot_use_the_terminal_of_the_person(self):
+        ours, theirs = os.openpty()
+        self.addCleanup(os.close, ours)
+        self.addCleanup(os.close, theirs)
+        name = os.ttyname(theirs)
+        self.assertNotEqual(self.run_boxed(f"echo x > {name}").returncode, 0)
+        self.assertNotEqual(self.run_boxed(f"head -c 1 < {name}").returncode, 0)
 
 
 class FakeServer:

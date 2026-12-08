@@ -10,6 +10,7 @@ import glob
 import os
 import pathlib
 import re
+import sys
 import tomllib
 import unicodedata
 from dataclasses import dataclass, replace
@@ -44,6 +45,30 @@ def same_file_text(path: str) -> str:
     return unicodedata.normalize("NFC", unicodedata.normalize("NFC", path).casefold())
 
 
+def real_path(path: str | pathlib.Path) -> pathlib.Path:
+    """The path with links followed. On macOS one directory has several names without any link, such as
+    /System/Volumes/Data/Users for /Users; the system is asked for the usual one."""
+    path = pathlib.Path(path).resolve()
+    if sys.platform != "darwin":
+        return path
+    import fcntl
+    # A file can have several equal names (hard links), a directory has one. /.vol names files by number.
+    known = path if path.parts[1:2] == (".vol",) else path.parent
+    while not known.exists() and known != known.parent:
+        known = known.parent
+    try:
+        handle = os.open(known, getattr(os, "O_EVTONLY", 0x8000) | os.O_NONBLOCK)
+    except OSError:
+        return path
+    try:
+        name = os.fsdecode(fcntl.fcntl(handle, fcntl.F_GETPATH, b"\0" * 1024).split(b"\0")[0])
+    except OSError:
+        return path
+    finally:
+        os.close(handle)
+    return pathlib.Path(name) / path.relative_to(known)
+
+
 def file_path(path: str, workdir: pathlib.Path) -> pathlib.Path:
     """The file a path in a tool call names. The policy, the question and the file tools all use this."""
     p = pathlib.Path(os.path.expanduser(path))
@@ -55,7 +80,7 @@ def spellings(pattern: str) -> set[str]:
     pattern = os.path.expanduser(pattern)
     parts = pattern.split("/")
     fixed = next((n for n, part in enumerate(parts) if glob.has_magic(part)), len(parts))
-    followed = glob.escape(os.path.realpath("/".join(parts[:fixed]) or "/"))
+    followed = glob.escape(str(real_path("/".join(parts[:fixed]) or "/")))
     return {pattern, "/".join([followed.rstrip("/"), *parts[fixed:]])}
 
 
@@ -75,11 +100,12 @@ class Rule:
     raw: re.Pattern | None = None       # searched in the whole command line as written
     reason: str = ""
     level: str = "file"        # "file" or "session"
+    answer: bool = False       # an answer for exactly this call: its path is taken as it is
 
     def matches(self, tool: str, unit: Unit) -> bool:
         if self.tool not in ("*", tool):
             return False
-        if self.effect == "allow" and not self.expansions and self.level == "file" and (self.command or self.url) \
+        if self.effect == "allow" and not self.expansions and (self.command or self.url) \
                 and any(getattr(word, "may_be_option", False) for word in unit.words or ()):
             return False   # with a file named -delete, "find *" deletes
         if self.command is not None:
@@ -91,7 +117,7 @@ class Rule:
             if unit.path is None:
                 return False
             # An answer was given for one file, wherever a link leads later.
-            patterns = spellings(self.path) if self.level == "file" else (self.path,)
+            patterns = spellings(self.path) if not self.answer else (self.path,)
             return any(fnmatch.fnmatchcase(unit.path, p) or self.effect != "allow" and
                        fnmatch.fnmatchcase(same_file_text(unit.path), same_file_text(p)) for p in patterns)
         if self.raw is not None:
@@ -131,10 +157,10 @@ def units_for(tool: str, args: dict, workdir: pathlib.Path) -> tuple[list[Unit],
             # Not readable with confidence. Floor rules still see a crude split of the line,
             # quoted text included: for a line already refused as unreadable, over-matching is safe.
             crude = [f.split() for f in re.split(r"[;|&()`\n]|\$\(", raw)]
-            return [Unit(raw=raw)] + [Unit(words=tuple(w)) for w in crude if w], str(error)
+            return [Unit(raw=raw)] + [Unit(words=tuple(w)) for f in crude for w in shellsplit.behind_wrappers(f)], str(error)
         return [Unit(raw=raw)] + [Unit(words=tuple(c)) for c in commands], ""
     if tool in FILE_TOOLS:
-        return [Unit(path=str(file_path(str(args.get("path", "")), workdir).resolve()))], ""
+        return [Unit(path=str(real_path(file_path(str(args.get("path", "")), workdir))))], ""
     return [Unit()], ""
 
 
@@ -310,7 +336,7 @@ class Policy:
             scope = {"raw": re.compile(r"\A" + re.escape(unit.raw) + r"\Z")}
         else:
             scope = {"path": glob.escape(unit.path)} if unit.path is not None else {}
-        self.add_session_rule(Rule(id=f"session-{len(self._session) + 1}", tool=tool, effect="allow", **scope))
+        self.add_session_rule(Rule(id=f"session-{len(self._session) + 1}", tool=tool, effect="allow", answer=True, **scope))
 
     def check(self, tool: str, args: dict) -> Decision:
         """Decide, and settle an 'ask' with the person at the keyboard when there is one."""

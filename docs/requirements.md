@@ -277,9 +277,17 @@ Limits of the sandbox and log rows:
   environment of the user's other processes, the harness among them, through a system call that
   Seatbelt does not filter by name. MCP servers are the user's own programs and get the whole
   environment.
+- macOS: the profile allows what it does not name, system services among them. A command cannot have
+  applications opened, send Apple events, start `launchd` jobs, use the user's terminals or signal other
+  processes. Opening an application, three ways to start a `launchd` job, a terminal and a signal were tried;
+  Apple events and other services were not.
+- A work tree that contains the home directory, a credential path or the harness's own rules and logs, or
+  lies in one of the last two, is refused: what a command may write there is what the sandbox has to protect.
+- The output of a command is held in memory in full until it ends, and then cut for the model. Only the time
+  limit bounds it.
 - On Linux, sockets in the file system are closed to a command without the network by covering those that
-  exist when it starts. One that a service opens while the command runs, or that belongs to another network
-  namespace, is not covered.
+  exist when it starts. One that a service opens while the command runs, that belongs to another network
+  namespace, that was bound by a relative path or that was renamed afterwards, is not covered.
 - The network is granted to a whole `bash` call or not at all. Once granted, the command can reach
   any host: there is no filtering by host.
 - The file tools run in the harness process. They are held to the same limits by a check on the

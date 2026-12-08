@@ -4,7 +4,7 @@ Reviewers who did not write the code were asked to prove its claims wrong. This 
 they found and what became of it.
 
 **The reviewers were AI agents (Claude), as was the author of most of the code. No person outside the
-project has reviewed it, and no independent security test has been done.**
+project has reviewed it or tested its security.**
 
 ## First pass
 
@@ -122,11 +122,60 @@ parts that no reviewer had reached. It reported 16 findings, some brought in by 
 | The README named only `AGENTS.md` for accepted facts. | It names `CLAUDE.md` too. |
 | One test failed when the suite ran in the background. | It does not. |
 
+## Fourth pass
+
+A sixth reviewer worked on commit `c5f7db8`. Its task was the fixes of the third pass. It reported five
+findings and one sentence that was too strong. Four of the findings were brought in by those fixes.
+
+| Finding | What changed |
+|---|---|
+| An accepted fact could be written into a code block, if a line in it began with `#`. | Code blocks are skipped. |
+| A heading with spaces or `##` after it, or a byte order mark before it, got a second section. | It is recognised. |
+| `"api_key_env": null` and `"effort": null` in `models.json` stopped the start. | They mean "not given" again. |
+| A path rule that a Python caller adds for the session did not expand `~` or follow links. | It does. Only an answer for one file is taken as it is. |
+| Six parts of the fixes could be removed and the suite still passed. | Each has a test. |
+| A deny rule did not hold for a command that cannot be read if an assignment, a keyword or a wrapper came first. | It does. |
+
+## Test of the safety controls
+
+Two agents that did not write the code tested the safety controls on commit `c5f7db8`, each in a copy of its
+own. One had the policy, the permission question, skills, MCP and the log; the other the sandbox and the
+environment of commands. They reported 16 failures, one of them twice, and three behaviours that were not stated.
+
+The failures of the policy part were reproduced before they were fixed. Those of the sandbox part were taken
+from the agent's recorded runs, and its scripts were run again on the fixed code.
+
+| Severity | Finding | What changed |
+|---|---|---|
+| High | Comments with an apostrophe, `$((`, `function` and quoted separators hid a command from the reader. It ran as "read-only", without a question. | The reader was rewritten. It reads a line from left to right as the shell does and reports what it cannot read. |
+| High | In bypass mode `bash -lc`, options of wrappers, `<(...)`, a leading redirection and other forms got past the floor rule for `sudo`. | They are read, or the line is refused as unreadable. |
+| High | macOS: the file tools read credential files when the path was in another letter case or began with `/System/Volumes/Data`. | Paths are brought to one form before they are compared. |
+| High | An argument named `_tool` made an allowed MCP tool call another tool of the same server. | It is an argument like any other. |
+| High | Linux: a command could leave a `bwrap` in the work tree's virtual environment. If that was on `PATH`, the next command ran without a sandbox. | `bwrap` is looked up once, at the start, and not taken from the work tree. |
+| High | macOS: a command could open an application, which then ran outside the sandbox. The agent suspected it and did not try; it was confirmed afterwards. | The profile denies it. |
+| Medium | With the home directory as the work tree, commands could change the rules, the log and SSH files. | Such a work tree is refused. |
+| Medium | A wildcard could become an option: `find *` with a file named `-delete`. | An allow rule does not cover such words, unless it says so. |
+| Medium | Read-only `git` commands run programs that a repository's configuration names. | `git -C` is asked about. For the work tree's own configuration the limit is stated (REQ-18). |
+| Medium | The policy and the file tools read `~` differently. | One function reads paths for both. |
+| Medium | Linux: root in the sandbox could undo it. | It has no capabilities there. |
+| Medium | Linux: some local sockets stay reachable without the network. | Stated (REQ-20). |
+| Low | macOS: a command could use the user's other terminals and signal other processes. | It cannot. |
+| Low | Two MCP tools could get the same name. | The server is left out, with a warning. |
+| Low | A script that began like a picture was not scanned. Finder's files and linked directories can change after a release. | The script is reported. The rest is stated in the README. |
+| Low | A log entry with a name given twice passed the check, and whoever can write the log can compute its hashes again. | The first fails. The second is stated (REQ-21). |
+| Low | Command output is held in memory in full. | Stated. |
+
+After the fixes, 29 changes were made one at a time to undo parts of them. A test failed for 25. The tests were
+made stricter for three of the others. The fourth removed one of two rules that each stop an application from
+being opened; a test fails when both are removed.
+
 ## What has not been reviewed
 
-- The safety controls have had no independent attack. The evidence for them is the project's own tests,
-  live scenarios and the faults found while building it.
-- **No reviewer has seen the changes made after the third pass.** Each pass so far found faults in the
-  changes made after the one before it.
+- **No reviewer has seen the changes made after the fourth pass and the test of the safety controls.** The
+  part that reads command lines was rewritten. Each pass so far found faults in the changes made after the
+  one before it.
+- No person has tested the safety controls. The agents that did used harmless data on one Mac and in
+  Linux containers. They did not test the Keychain, the clipboard, Apple events, a file changed between the
+  question and the write, or an ordinary Ubuntu system with AppArmor. Of the floor rules for commands, only the
+  one for elevated privileges was tested against evasion, and the one for power commands by the new tests.
 - The claims about Mini-SWE-Agent and Pi were checked against the paper, not against their sources.
-- Nobody reviewed the Linux sandbox other than by reading and through the project's tests.

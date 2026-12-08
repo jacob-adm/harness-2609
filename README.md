@@ -123,7 +123,8 @@ on Linux (`bwrap` must be installed, and allowed to create user namespaces: Ubun
 `sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or a profile for `bwrap`). A command can write only to the work tree and a temporary
 directory, cannot read the credential paths listed in `h2609/sandbox_limits.toml`, and has no network
 unless a rule with `network = true` matches every command in the line. If the sandbox is missing or
-does not start, neither does the harness; `--no-sandbox` runs commands unconfined.
+does not start, neither does the harness; `--no-sandbox` runs commands unconfined. The work tree cannot be
+your home directory, or another one that holds credential paths or the harness's own rules and logs.
 
 **What the model provider receives.** The task, the context files, every file the model reads and
 the output of every command go to the provider of the model you choose. Reading is allowed without

@@ -23,10 +23,14 @@ import threading
 import tomllib
 from dataclasses import dataclass
 
-from .policy import same_file_text
+from .policy import real_path, same_file_text
 
 LIMITS = tomllib.loads((pathlib.Path(__file__).parent / "sandbox_limits.toml").read_text(encoding="utf-8"))
 CREDENTIALS, ENVIRONMENT = tuple(LIMITS["credentials"]), frozenset(LIMITS["environment"])
+# The harness's own rules and logs: a work tree that holds them, or a credential path, is refused.
+OWN = ("~/.config/h2609", "~/.local/state/h2609")
+STARTERS = ("com.apple.coreservices.launchservicesd", "com.apple.lsd.open", "com.apple.lsd.openurl", "com.apple.coreservices.appleevents",
+            "com.apple.coreservices.quarantine-resolver")
 DEVICES = ("/dev/null", "/dev/tty", "/dev/stdout", "/dev/stderr", "/dev/dtracehelper")
 
 
@@ -34,11 +38,20 @@ class SandboxError(Exception):
     """The sandbox cannot be used on this system."""
 
 
+def _bwrap() -> str | None:
+    found = shutil.which("bwrap")
+    return os.path.abspath(found) if found else None
+
+
+# Looked up once, before any command has run: one could put another bwrap into a directory on PATH.
+BWRAP = _bwrap()
+
+
 def platform_sandbox() -> str | None:
     """Which sandbox this system offers: "seatbelt", "bubblewrap" or None."""
     if sys.platform == "darwin" and os.access("/usr/bin/sandbox-exec", os.X_OK):
         return "seatbelt"
-    if sys.platform.startswith("linux") and shutil.which("bwrap"):
+    if sys.platform.startswith("linux") and BWRAP:
         return "bubblewrap"
     return None
 
@@ -48,6 +61,10 @@ def problem(workdir: pathlib.Path) -> str:
     if platform_sandbox() is None:
         return "no sandbox on this system (sandbox-exec on macOS, bwrap on Linux). Install one"
     with tempfile.TemporaryDirectory(prefix="h2609-") as tmp:
+        try:
+            Sandbox(workdir, tmp)
+        except SandboxError as error:
+            return f"{error}. Start in a project directory"
         try:
             done = Sandbox(workdir, tmp).run("true", timeout=20)
         except (SandboxError, OSError, subprocess.TimeoutExpired) as error:
@@ -113,6 +130,10 @@ def local_sockets() -> list[str]:
     return sorted(p for p in paths if os.path.exists(p) and not os.path.isdir(p))
 
 
+def _same(path: pathlib.Path) -> pathlib.Path:
+    return pathlib.Path(same_file_text(str(path)))
+
+
 def _inside(path: pathlib.Path, parent: pathlib.Path) -> bool:
     return path == parent or parent in path.parents
 
@@ -126,10 +147,17 @@ class Sandbox:
     pass_env: tuple[str, ...] = ()   # variables commands get besides the ordinary ones
 
     def __post_init__(self):
-        self.workdir = pathlib.Path(self.workdir).resolve()
-        self.tmpdir = pathlib.Path(self.tmpdir).resolve()
+        self.workdir = real_path(self.workdir)
+        self.tmpdir = real_path(self.tmpdir)
         self.writable = [self.tmpdir] if self.read_only else [self.workdir, self.tmpdir]
-        self.credentials = [pathlib.Path(os.path.expanduser(c)).resolve() for c in CREDENTIALS]
+        self.credentials = [real_path(os.path.expanduser(c)) for c in CREDENTIALS]
+        self.own = [real_path(os.path.expanduser(c)) for c in OWN]
+        if self.enabled:
+            for path in (*self.credentials, *self.own):
+                if _inside(_same(path), _same(self.workdir)) or _inside(_same(self.workdir), _same(path)):
+                    raise SandboxError(f"the sandbox cannot protect {path} when the work tree is {self.workdir}")
+            if BWRAP and any(_inside(pathlib.Path(p), self.workdir) for p in (BWRAP, os.path.realpath(BWRAP))):
+                raise SandboxError(f"bwrap is taken from the work tree: {BWRAP}")
         for path in (self.workdir, self.tmpdir, *self.credentials):
             if '"' in str(path) or "\n" in str(path):
                 raise SandboxError(f"path cannot be written into a sandbox profile: {path!r}")
@@ -137,16 +165,14 @@ class Sandbox:
     # ---- file tools: a check in the harness process -------------------------------
 
     def check_write(self, path: pathlib.Path) -> None:
-        resolved = pathlib.Path(path).resolve()
+        resolved = real_path(path)
         if self.enabled and not any(_inside(resolved, w) for w in self.writable):
             raise PermissionError(f"sandbox: writes are limited to {' and '.join(map(str, self.writable))}; "
                                   f"{resolved} is outside")
 
     def check_read(self, path: pathlib.Path) -> None:
-        resolved = pathlib.Path(path).resolve()
-        if self.enabled and any(
-                _inside(pathlib.Path(same_file_text(str(resolved))), pathlib.Path(same_file_text(str(c))))
-                for c in self.credentials):
+        resolved = real_path(path)
+        if self.enabled and any(_inside(_same(resolved), _same(c)) for c in self.credentials):
             raise PermissionError(f"sandbox: {resolved} is in a credential directory")
 
     # ---- commands: the operating system's sandbox ---------------------------------
@@ -156,7 +182,13 @@ class Sandbox:
         lines = ["(version 1)", "(allow default)", "(deny file-write*)",
                  "(allow file-write* " + " ".join(f'(subpath "{w}")' for w in self.writable),
                  "  " + " ".join(f'(literal "{d}")' for d in DEVICES),
-                 '  (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))']
+                 '  (regex #"^/dev/fd/"))',
+                 # The user's terminals, the one with the permission question among them.
+                 '(deny file-read* file-write* (regex #"^/dev/ttys[0-9]+$"))',
+                 # Other processes, and the system services that would start a program outside the sandbox.
+                 "(deny signal)", "(allow signal (target same-sandbox))",
+                 "(deny lsopen)", "(deny appleevent-send)", "(deny job-creation)",
+                 "(deny mach-lookup " + " ".join(f'(global-name "{s}")' for s in STARTERS) + ")"]
         lines += [f'(deny file-read* (subpath "{c}"))' for c in self.credentials]
         if not network:
             lines.append("(deny network*)")
@@ -167,7 +199,7 @@ class Sandbox:
         if kind == "seatbelt":
             return ["/usr/bin/sandbox-exec", "-p", self.profile(network), "/bin/bash", "-c", command]
         if kind == "bubblewrap":
-            argv = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+            argv = [BWRAP, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--cap-drop", "ALL"]
             for directory in self.writable:
                 argv += ["--bind", str(directory), str(directory)]
             for credential in self.credentials:
