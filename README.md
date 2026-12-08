@@ -2,37 +2,36 @@
 
 [![Release](https://img.shields.io/github/v/release/jacob-adm/harness-2609?style=flat-square&color=0F6378&label=release)](https://github.com/jacob-adm/harness-2609/releases/latest) [![Python](https://img.shields.io/badge/python-3.11%2B-0F6378?style=flat-square&color=0F6378&label=python)](https://github.com/jacob-adm/harness-2609/blob/main/pyproject.toml) [![License](https://img.shields.io/github/license/jacob-adm/harness-2609?style=flat-square&color=0F6378&label=license)](https://github.com/jacob-adm/harness-2609/blob/main/LICENSE) [![Paper](https://img.shields.io/badge/arXiv-2609.00006-0F6378?style=flat-square)](https://arxiv.org/abs/2609.00006)
 
-A language model writes text. The program around it, the harness, turns that text into work on a
-repository: it runs the commands the model asks for, decides which of them may run, keeps the
-conversation inside the model's window and decides when the work is done.
+harness-2609 is an independent implementation of the design recommendations in
+[*Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents*](https://arxiv.org/abs/2609.00006)
+by Paul Barbaste, Tristan Darrigol, Germain Vu and Tom Wiltberger. The paper dissects the source
+code of eleven production coding harnesses and closes with 18 design recommendations and a 90-line
+minimum viable harness. This project builds a working coding agent harness from them.
 
-The paper *Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents*
-([arXiv:2609.00006](https://arxiv.org/abs/2609.00006)) studies the source code of eleven harnesses
-and gives 18 design recommendations and a 90-line listing. It gives no acceptance tests.
-harness-2609 is a small coding agent harness that implements the recommendations as running code.
-Each is traced to a requirement and a test, so a reader can check what following the paper means in
-practice and disagree with a named line.
+The [paper map](https://github.com/jacob-adm/harness-2609/blob/main/docs/paper-map.md)
+quotes the recommendations clause by clause, next to the code and the tests that implement each one.
+Four recommendations are adopted with a deviation, and the
+[requirements](https://github.com/jacob-adm/harness-2609/blob/main/docs/requirements.md)
+give the reason for each. The acceptance tests are this project's reading of the paper, and any error
+in that reading is its own. The project is unofficial and is not affiliated with or endorsed by the
+authors.
 
-It is an independent, unofficial implementation, not affiliated with or endorsed by the paper's
-authors. Four of the recommendations are adopted with a deviation, and each deviation is stated in
-[the requirements](https://github.com/jacob-adm/harness-2609/blob/main/docs/requirements.md).
-
-It has been run on small tasks only, with live models on macOS only, and nothing here measures how
-well it solves real ones. The reviewers and the testers of its safety controls were AI agents; no
-person has tested the controls. See
-[Limitations and security](https://github.com/jacob-adm/harness-2609/blob/main/docs/limitations-and-security.md)
-and [the review](https://github.com/jacob-adm/harness-2609/blob/main/docs/review.md).
+It has been run with live models on small tasks and on macOS only. How well it solves real tasks has
+not been measured. AI agents reviewed the code and tested the safety controls. No person has tested the
+controls. [Limitations and security](https://github.com/jacob-adm/harness-2609/blob/main/docs/limitations-and-security.md)
+and [the review](https://github.com/jacob-adm/harness-2609/blob/main/docs/review.md)
+have the details.
 
 ## Example output
 
 A bug fix in default mode. The harness asks before it runs a command or changes a file, and runs the
-check itself at the end. The program, the sandbox and the files are real; the model's side is
-scripted for the picture.
+check itself at the end. The program, the sandbox and the files are real, and the model's side
+is scripted for the picture.
 
 <p align="center"><img src="https://raw.githubusercontent.com/jacob-adm/harness-2609/main/docs/screenshots/run.svg" alt="h2609 asking about a command and an edit, then passing the check"></p>
 
 What the run left behind, an answer that is kept for this project and a log whose entries are
-chained by hashes:
+chained by hashes.
 
 <p align="center"><img src="https://raw.githubusercontent.com/jacob-adm/harness-2609/main/docs/screenshots/after.svg" alt="h2609 --answers-list and h2609 --verify-log"></p>
 
@@ -54,13 +53,13 @@ Use [pipx](https://pipx.pypa.io). It gives the program an environment of its own
 `brew install pipx` or `sudo apt install pipx` installs it, and `pipx ensurepath` sets up the
 `PATH`.
 
-From GitHub:
+From GitHub
 
 ```
 pipx install git+https://github.com/jacob-adm/harness-2609
 ```
 
-From a clone:
+From a clone
 
 ```
 git clone https://github.com/jacob-adm/harness-2609
@@ -68,7 +67,7 @@ cd harness-2609
 pipx install .
 ```
 
-In a virtual environment, `pip install` works in place of `pipx install`. Check the install:
+In a virtual environment, `pip install` works in place of `pipx install`. Check the install.
 
 ```sh
 h2609 --version
@@ -83,8 +82,8 @@ h2609 0.1.0
 <p align="center"><img src="https://raw.githubusercontent.com/jacob-adm/harness-2609/main/docs/diagrams/run.svg" alt="One run, from the task through caps, model, policy, sandbox and log to the check"></p>
 
 1. **One loop.** The harness calls the model, runs the tool calls it returns in order and repeats
-   until an answer has none. The model has four tools for the work tree: `bash`, `read_file`,
-   `write_file` and `search_replace`.
+   until an answer has none. The built-in tools are `bash`, `read_file`, `write_file`
+   and `search_replace`.
 2. **Every call is judged.** Rules in a data file, the mode of the run and your kept answers decide
    whether a call runs, is asked about or is refused. In default mode every shell command is asked
    about until you have answered. See
@@ -122,21 +121,21 @@ model calls, unless `--max-cost` says otherwise.
 export ANTHROPIC_API_KEY=...
 ```
 
-In the directory of a project, let it look and change nothing:
+In the directory of a project, let it look and change nothing.
 
 ```sh
 h2609 --mode plan "Explain how this project is tested."
 ```
 
 Fix something, with your project's own test command as the check. Commands use the `python3` that is
-first on your `PATH`, so activate the project's environment first if it has one:
+first on your `PATH`, so activate the project's environment first if it has one.
 
 ```sh
 h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the bug."
 ```
 
 Use a local model. Put an entry in `~/.config/h2609/models.json`. The name of the entry is sent to
-the server as the name of the model, so use the server's own name for it:
+the server as the name of the model, so use the server's own name for it.
 
 ```json
 {"models": {"gpt-oss:20b": {"provider": "openai-compatible",
@@ -154,58 +153,54 @@ you choose. See
 
 ## Documentation
 
-Using it:
+**Using it**
 
-- [Commands](https://github.com/jacob-adm/harness-2609/blob/main/docs/commands.md): every option,
+- [Commands](https://github.com/jacob-adm/harness-2609/blob/main/docs/commands.md) lists every option,
   the files the harness uses, caps, the finish check and exit status.
-- [Permissions](https://github.com/jacob-adm/harness-2609/blob/main/docs/permissions.md): modes,
+- [Permissions](https://github.com/jacob-adm/harness-2609/blob/main/docs/permissions.md) covers modes,
   questions and kept answers, rules of your own, and how a command line is read.
-- [Configuration](https://github.com/jacob-adm/harness-2609/blob/main/docs/configuration.md):
-  models, skills, MCP servers, memory and editors.
-- [Limitations and security](https://github.com/jacob-adm/harness-2609/blob/main/docs/limitations-and-security.md):
-  the sandbox, the log, what the model provider receives, and every known limit.
-- [For coding agents](https://github.com/jacob-adm/harness-2609/blob/main/docs/AGENTS.md): how an
+- [Configuration](https://github.com/jacob-adm/harness-2609/blob/main/docs/configuration.md) covers models, skills, MCP servers, memory and editors.
+- [Limitations and security](https://github.com/jacob-adm/harness-2609/blob/main/docs/limitations-and-security.md) covers the sandbox, the log, what the model provider receives, and every known limit.
+- [For coding agents](https://github.com/jacob-adm/harness-2609/blob/main/docs/AGENTS.md) shows how an
   agent or a script runs the harness unattended and reads the result.
 
-How it works:
+**How it works**
 
-- [Diagrams](https://github.com/jacob-adm/harness-2609/blob/main/docs/diagrams.md): the loop,
+- [Diagrams](https://github.com/jacob-adm/harness-2609/blob/main/docs/diagrams.md) show the loop,
   permissions, sandbox, compaction, endings, extensions, an editor session and one task step by step.
-- [Presentation](https://github.com/jacob-adm/harness-2609/blob/main/docs/harness-2609.pptx): the
+- [Presentation](https://github.com/jacob-adm/harness-2609/blob/main/docs/harness-2609.pptx) covers the
   paper, the harness, the evidence and the limits in 15 slides, as a PowerPoint file.
 
-The paper:
+**The paper**
 
-- [Requirements](https://github.com/jacob-adm/harness-2609/blob/main/docs/requirements.md): one
-  requirement and acceptance test per recommendation, with every deviation stated.
-- [Paper map](https://github.com/jacob-adm/harness-2609/blob/main/docs/paper-map.md): Section 16
-  clause by clause, quoted word for word next to the code and tests that answer it.
-- [Section 16](https://github.com/jacob-adm/harness-2609/blob/main/docs/paper-section16.md): the
+- [Requirements](https://github.com/jacob-adm/harness-2609/blob/main/docs/requirements.md) state what each
+  recommendation requires here, with acceptance tests and every deviation.
+- [Paper map](https://github.com/jacob-adm/harness-2609/blob/main/docs/paper-map.md) quotes Section 16
+  clause by clause, word for word, next to the code and tests that answer it.
+- [Section 16](https://github.com/jacob-adm/harness-2609/blob/main/docs/paper-section16.md) has the
   recommendations as published.
 
-The evidence:
+**The evidence**
 
-- [Testing](https://github.com/jacob-adm/harness-2609/blob/main/docs/testing.md): the systems,
+- [Testing](https://github.com/jacob-adm/harness-2609/blob/main/docs/testing.md) describes the systems,
   faults and live scenarios the harness was tested with, and what that found.
-- [Review](https://github.com/jacob-adm/harness-2609/blob/main/docs/review.md): what reviewers who
+- [Review](https://github.com/jacob-adm/harness-2609/blob/main/docs/review.md) records what reviewers who
   did not write the code found, and what became of it.
-- [Side by side with two minimal harnesses](https://github.com/jacob-adm/harness-2609/blob/main/docs/comparison.md):
-  Mini-SWE-Agent, Pi and this project on one task with one model.
-- [Symbol search test](https://github.com/jacob-adm/harness-2609/blob/main/docs/symbol-search.md):
-  why there is no tree-sitter tool, with the numbers.
-- [Skill scan test](https://github.com/jacob-adm/harness-2609/blob/main/docs/skill-scan.md): how
+- [Side by side with two minimal harnesses](https://github.com/jacob-adm/harness-2609/blob/main/docs/comparison.md) runs Mini-SWE-Agent, Pi and this project on one task with one model.
+- [Symbol search test](https://github.com/jacob-adm/harness-2609/blob/main/docs/symbol-search.md) explains why there is no tree-sitter tool, with the numbers.
+- [Skill scan test](https://github.com/jacob-adm/harness-2609/blob/main/docs/skill-scan.md) measures how
   often the scan quarantines an ordinary skill.
 
-The project:
+**The project**
 
-- [Contributing](https://github.com/jacob-adm/harness-2609/blob/main/CONTRIBUTING.md): running the
-  tests and contributing a change.
+- [Contributing](https://github.com/jacob-adm/harness-2609/blob/main/CONTRIBUTING.md) explains how to run the
+  tests and contribute a change.
 - [Reporting a vulnerability](https://github.com/jacob-adm/harness-2609/blob/main/SECURITY.md)
 
 ## Citation
 
 [CITATION.cff](https://github.com/jacob-adm/harness-2609/blob/main/CITATION.cff) has the entries for
-this software and for the paper. The recommendations are from:
+this software and for the paper. The recommendations are from this paper.
 
 > Paul Barbaste, Tristan Darrigol, Germain Vu, Tom Wiltberger. *Harness Engineering: Anatomy,
 > Architecture, and Evolution of Coding Agents. A Source-Code Study of Eleven Systems.*

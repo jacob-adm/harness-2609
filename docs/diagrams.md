@@ -39,7 +39,7 @@ Read this first. It says how much each box below protects you.
 
 ![The person, the model provider, the harness process, the sandbox, the MCP servers and the action log](diagrams/overview.svg)
 
-The model only proposes. The loop sends each tool call through the policy, and the log receives the
+The loop sends each tool call from the model through the policy, and the log receives the
 decision and the result. Shell commands run in the operating system's sandbox. MCP servers do not.
 
 ## The agent loop

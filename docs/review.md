@@ -306,7 +306,7 @@ evidence and Section 16, on commit `611b981`. It ran the program with a scripted
 | Low | Branches and conditions missing in five diagrams and on several slides, such as a provider that fails, and the finish check that never gets the network. | Added. |
 
 Keynote also warned that the format of the presentation is invalid. The file named parts that did not exist and broke the schema in six places. It
-now passes Microsoft's Open XML validator.
+now passes Microsoft's Open XML validator. Keynote still did not show the chart with the live results, so a table replaced it.
 
 ## What has not been reviewed
 
