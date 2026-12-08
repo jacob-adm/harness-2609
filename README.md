@@ -1,6 +1,6 @@
 # harness-2609
 
-[![Release](https://img.shields.io/github/v/release/jacob-adm/harness-2609?style=flat-square&color=0F6378&label=release)](https://github.com/jacob-adm/harness-2609/releases/latest) [![Python](https://img.shields.io/badge/python-3.11%2B-0F6378?style=flat-square&color=0F6378&label=python)](https://github.com/jacob-adm/harness-2609/blob/main/pyproject.toml) [![License](https://img.shields.io/github/license/jacob-adm/harness-2609?style=flat-square&color=0F6378&label=license)](https://github.com/jacob-adm/harness-2609/blob/main/LICENSE) [![Paper](https://img.shields.io/badge/arXiv-2609.00006-0F6378?style=flat-square)](https://arxiv.org/abs/2609.00006)
+[![Release](https://img.shields.io/github/v/release/jacob-adm/harness-2609?style=flat-square&color=0F6378&label=release)](https://github.com/jacob-adm/harness-2609/releases/latest) [![Python](https://img.shields.io/badge/python-3.11%2B-0F6378?style=flat-square&color=0F6378&label=python)](https://github.com/jacob-adm/harness-2609/blob/main/pyproject.toml) [![License](https://img.shields.io/badge/license-Apache--2.0-0F6378?style=flat-square)](https://github.com/jacob-adm/harness-2609/blob/main/LICENSE) [![Paper](https://img.shields.io/badge/arXiv-2609.00006-0F6378?style=flat-square)](https://arxiv.org/abs/2609.00006)
 
 harness-2609 is an independent implementation of the design recommendations in
 [*Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents*](https://arxiv.org/abs/2609.00006)
