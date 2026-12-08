@@ -194,6 +194,12 @@ roughly, word by word, so one can also refuse a command that only contains the t
 - [Side by side with two minimal harnesses](docs/comparison.md): what Mini-SWE-Agent, Pi
   and this project each did on one task with one model, and what this project adds.
 
+## License
+
+The code and documentation are licensed under [Apache-2.0](LICENSE). Text quoted or adapted from
+the paper, including `docs/paper-section16.md`, stays under the paper's license, CC BY 4.0, as
+described under Attribution.
+
 ## Attribution
 
 The recommendations are from:
