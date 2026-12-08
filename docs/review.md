@@ -179,7 +179,7 @@ Its verdict was that the project was not ready for release.
 |---|---|---|
 | High | A line continued inside a sign, a list in an assignment, `[[ ]]`, `for` and arithmetic could each hide a command. It ran as "read-only", without a question. | Rules allow only plain lines, which have none of these. Everything else is left to the person. |
 | High | With `dash` and `--no-sandbox`, words after `&>>` were a command of their own. | Such a line is unreadable. |
-| Medium | `cd` through a link and `..` was taken for the work tree. | A path with `..` is not. |
+| Medium | `cd` through a link and `..` was taken for the work tree. | A path with `..` is not. The sixth pass found other forms. |
 | Medium | In bypass mode `env 5=1 sudo`, `>&-sudo`, `xargs --replace sudo` and other forms got past the floor rule. | The forms found are refused, except `xargs env`. That others remain is stated (REQ-34). |
 | Medium | `xargs -I{} cp {} d` and other common lines were refused in bypass mode. | That one is read. The others are listed (REQ-34). |
 | Medium | A URL rule misses some addresses. | Stated. |
@@ -188,9 +188,26 @@ Its verdict was that the project was not ready for release.
 
 The lines it reported were run again on that commit before the fixes, and afterwards on the fixed code.
 
+## Sixth pass
+
+An eighth reviewer worked on commit `4ae6961`. Its task was the rule that only plain lines can be allowed. Its
+verdict was again that the project was not ready.
+
+| Severity | Finding | What changed |
+|---|---|---|
+| High | `-{},o,delete}` became options of `find`, `git` or `rg`. The change that let `xargs -I{}` through had brought this in. | A line with a brace outside quotes is not plain. |
+| High | `cd [s]ub` was taken for the work tree if a link of that name led there, and the shell went to `sub`. A repository there could name a program that `git status` runs. | Only `cd .` and the full path of the work tree are left unjudged. |
+| Medium | `echo $?` after a test command was asked about. | It is plain. |
+| Low | `pytest @file` reads options from a file. | It is asked about. |
+| Low | Five parts of the change had no test that could fail. | Four have one. The fifth, the check after a redirection, repeats what the next step checks. |
+| Low | `date -s`, `git log --show-signature` and `git status --help` were allowed. Found by reading. | They are asked about. |
+
+The two high findings were reproduced before they were fixed. The reviewer's comparison of about 225,000 words
+was run again on the fixed code with both shells on macOS and found no difference.
+
 ## What has not been reviewed
 
-- **No reviewer has seen the changes made after the fifth pass**, the plain form among them. Each pass so far found faults in the changes made after the
+- **No reviewer has seen the changes made after the sixth pass.** Each pass so far found faults in the changes made after the
   one before it.
 - No person has tested the safety controls. The agents that did used harmless data on one Mac and in
   Linux containers. They did not test the Keychain, the clipboard, Apple events, a file changed between the

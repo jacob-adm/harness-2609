@@ -149,7 +149,7 @@ class Modes(unittest.TestCase):
                 self.assertEqual(bash(policy("default"), line).effect, "ask")
 
     def test_req18_the_plain_forms_are_still_allowed_in_plan_mode(self):
-        for line in ("rg 'foo$' src", "rg -n 'a|b' .", "rg 'x{2}' .", "file a.bin", "file -b a.bin", "git show HEAD@{1}",
+        for line in ("rg 'foo$' src", "rg -n 'a|b' .", "rg 'x{2}' .", "file a.bin", "file -b a.bin", "git show 'HEAD@{1}'",
                      "git diff HEAD~1 -- a.py", "find . -name '*.py'", "echo $HOME", "ls \\\n  -la"):
             with self.subTest(line=line):
                 self.assertEqual(bash(policy("plan"), line).effect, "allow")

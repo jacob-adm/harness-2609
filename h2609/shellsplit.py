@@ -12,8 +12,8 @@ import re
 OPERATOR = re.compile(r"[<>]&-|&>>|<<<|<<-|&>|>>|>&|>\||<>|<&|<<|>|<|;;&|;;|;&|\|\||\|&|&&|[;|&()\n]")
 # A line may run without a question only if it is made of these parts alone (see plain).
 _CONTROL = r"\x00-\x08\x0a-\x1f\x7f"
-_PART = (r"[A-Za-z0-9_@%+=:,./~^*?\[\]{}!-]|'[^'" + _CONTROL + r"""]*'|"(?:[^"\\$`""" + _CONTROL + r"""]|\\[^\n]|\$[A-Za-z_]\w*|\$(?="))*\""""
-         r"|\\[!-/:-@\[-`{-~ ]|\$[A-Za-z_]\w*")
+_PART = (r"[A-Za-z0-9_@%+=:,./~^*?\[\]!-]|'[^'" + _CONTROL + r"""]*'|"(?:[^"\\$`""" + _CONTROL + r"""]|\\[^\n]|\$[A-Za-z_]\w*|\$\?|\$(?=["|) /.,;:]))*\""""
+         r"|\\[!-/:-@\[-`{-~ ]|\$[A-Za-z_]\w*|\$\?")
 PLAIN_WORD = re.compile(f"(?:{_PART})(?:#|{_PART})*", re.ASCII)
 PLAIN_REDIRECTION = re.compile(r"(?:(?:[12]?>>?|&>)[ \t]*/dev/null|2>&1|1?>&2)(?=[\s;|&]|\Z)", re.ASCII)
 PLAIN_SEPARATOR = re.compile(r"&&|\|\||[;|\n]")
@@ -73,7 +73,7 @@ def text_of(words) -> str:
 
 
 def plain(line: str) -> bool:
-    """Whether a line is made only of plain words, quoted text, $NAME, ; && || | and line breaks, comments, and
+    """Whether a line is made only of plain words without braces, quoted text, $NAME, $?, ; && || | and line breaks, comments, and
     redirections that write no file.
 
     ``split`` reads much more of the shell's language, to find what a rule refuses. It cannot be relied on to
@@ -235,7 +235,7 @@ class _Reader:
                     continue
                 if value or text.startswith(("${", "$["), self.at):
                     raise Unparseable("an expansion this reader does not know")
-            if not quote and text.startswith("{}", self.at):   # the shell leaves it as it is
+            if not quote and re.match(r"\{\}(?:[\s;|&()<>]|\Z)", text[self.at:self.at + 3]):   # at the end of a word it stays as it is
                 out.append("{}")
                 self.at += 2
                 continue

@@ -41,7 +41,8 @@ class Commands(unittest.TestCase):
 
     def test_req18_ordinary_read_only_commands_are_still_allowed(self):
         for command in ("ls *.py", "rg 'a|b' ./src/*.py", "find . -name '*.py'", "grep -n \"it's\" a # it's a note\nls",
-                        "ls \\\n  -la", "cd . && ls", "ls &&\n  # note\n  cat a", "git log --oneline | head -3", "cat a 2>/dev/null || true", "ls &> /dev/null",
+                        "ls \\\n  -la", "cd . && ls", "pytest -q; echo \"exit: $?\"", "echo $?",
+                        'grep -E "foo$|bar" a', "date +%F", "ls &&\n  # note\n  cat a", "git log --oneline | head -3", "cat a 2>/dev/null || true", "ls &> /dev/null",
                         'grep "$HOME/x" a; echo "cost: \\$5"', "find . \\( -name a -o -name b \\)", "python3 -m unittest 2>&1 | tail -5"):
             with self.subTest(command):
                 self.assertEqual(self.effect(command), "allow")
@@ -52,6 +53,7 @@ class Commands(unittest.TestCase):
                      "for ls in 'a[$(touch x)]'; do ls $((ls)); done", "for ls in a; do ls ${!ls}; done", "echo $((PATH=5)); ls",
                      "echo $((HOME=5)); git status", "echo &>>/dev/null touch x", "echo hi >&\u0663", "cd sub/link/.. && git status",
                      'echo "$(ls)"', "echo `ls`", "ls & ls", "(ls)", "{ ls; }", "! ls", "time ls", "ls ${HOME}", "ls |", "ls ;; ls", "ls\rls",
+                     "find . -name -{},o,delete}", "git log --author -{},-output=x}", "rg -e -{},-pre=./run} x a", "ls {}", "pytest @a",
                      "ls 'a\nb'", "ls a\\\nb", "ls < a", "ls 2>&3"):
             with self.subTest(line):
                 self.assertEqual(self.effect(line), "ask")
@@ -63,10 +65,11 @@ class Commands(unittest.TestCase):
         policy = Policy(everything, workdir="/w")
         self.assertEqual(policy.decide("bash", {"command": "a; b"}).effect, "allow")
         self.assertTrue(policy.network_allowed("a; b"))
-        for line in ("a $(b)", "a & b", "(a)", "if a; then b; fi", "a $((1))", "a ${b}", "a > f"):
+        for line in ("a $(b)", "a & b", "(a)", "if a; then b; fi", "a $((1))", "a ${b}", "a > f", "a >/dev/nullx", "time a", "a \u00e9", "a \u0663"):
             with self.subTest(line):
                 self.assertEqual(policy.decide("bash", {"command": line}).rule, "not-plain")
                 self.assertFalse(policy.network_allowed(line))
+        self.assertFalse(any(map(shellsplit.plain, ("coproc a", "function a", "a $X\u00e9"))))
         answered = Policy(everything, workdir="/w", ask=lambda *_: "always")
         self.assertTrue(answered.check("bash", {"command": "a $(b)"}).allowed)
         self.assertEqual(answered.decide("bash", {"command": "a $(b)"}).effect, "allow")
@@ -93,10 +96,29 @@ class Commands(unittest.TestCase):
         for start in ("", "GIT_EDITOR=true ", "if true; then ", "time ", "env A=1 "):
             self.assertEqual(policy.decide("bash", {"command": f"{start}git commit -F - <<EOF\nx\nEOF"}).rule, "r", start)
 
+    def test_req18_only_a_cd_that_stays_in_the_work_tree_is_left_unjudged(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = pathlib.Path(d).resolve()
+            (work / "sub").mkdir()
+            (work / "child").mkdir()
+            (work / "sub" / "link").symlink_to("../child")
+            for name in ("[s]ub", "~", "$X", "-", "{sub,}", "self"):   # links to the work tree with names the shell reads otherwise
+                (work / name).symlink_to(".")
+            policy = Policy(self.rules, workdir=work, sandboxed=True)
+            for place in ("[s]ub", "~", "$X", "-", "{sub,}", "self", "sub/link/..", "sub", ""):
+                with self.subTest(place):
+                    self.assertEqual(policy.decide("bash", {"command": f"cd {place} && git status"}).effect, "ask")
+            for place in (".", str(work), f"'{work}'"):
+                self.assertEqual(policy.decide("bash", {"command": f"cd {place} && git status"}).effect, "allow", place)
+            policy = Policy(self.rules, workdir=work / "[s]ub", sandboxed=True)   # its name is a pattern that fits another one
+            self.assertEqual(policy.decide("bash", {"command": f"cd {work}/[s]ub && git status"}).effect, "ask")
+
     def test_req34_words_keep_what_was_quoted(self):
         self.assertEqual(shellsplit.split("a ';' b"), [["a", ";", "b"]])
         self.assertEqual(shellsplit.split("> out a b"), [["a", "b", ">", "out"]])
         self.assertEqual(shellsplit.split("a # b\nc"), [["a"], ["c"]])
+        self.assertEqual(shellsplit.split("a >&\u0663"), [["a", ">&", "\u0663"]])
+        self.assertEqual([w.computed for w in shellsplit.split("a -I{} {} -{},b}")[0]], [False, False, False, True])
 
     def test_req20_an_address_rule_covers_every_address_in_the_command(self):
         allow = Rule(id="ok", tool="bash", effect="allow", network=True, url=re.compile(r"^https://ok\.example/"))

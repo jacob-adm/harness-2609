@@ -233,7 +233,7 @@ Limits of the policy rows, which the tests do not hide:
   `[[ $x == y ]]`, `arr=(a b)`, `"${x:-a b}"`, `bash -c "echo $HOME"` and `source .venv/bin/activate` among them.
   A variable assignment (`PATH=. ls`) is judged like a command of its own; the built-in rules allow
   only a few that change what a program prints or caches. Redirections that write no file (`2>&1`,
-  `> /dev/null`) are dropped before rules are matched, and `cd` to the work tree itself is not judged.
+  `> /dev/null`) are dropped before rules are matched, and `cd .` and `cd` to the work tree by its full path are not judged.
 - REQ-18, REQ-34: the reader does not know the whole language of the shell. A review found lines in which the
   shell runs a command that the reader does not see. So rules allow only plain lines (`plain` in `h2609/shellsplit.py`), and
   only those get the network; an answer for the session covers any line. For the plain form, what a shell ran was compared with what the
@@ -244,6 +244,8 @@ Limits of the policy rows, which the tests do not hide:
   (REQ-32) in plan mode cannot write to the work tree either. An allow
   rule without `expansions = true` does not cover words that the shell may turn into an option, which also
   leaves out harmless ones such as `git show $(git rev-parse HEAD)` and `rg x *.py`.
+- REQ-18: the commands that are allowed as read-only are found through `PATH`. If that names a directory in the
+  work tree, such as that of an activated virtual environment, a program there with the name `ls` is run.
 - REQ-18: the `git` commands that are allowed as read-only run programs that the repository's own
   `.git/config` names, for example as `diff.external`. A clone does not bring a `.git/config` of its own. Whoever can write
   it can have a program run without a question, inside the sandbox if there is one. `git -C` is asked about.

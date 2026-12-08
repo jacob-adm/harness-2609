@@ -268,8 +268,8 @@ class Policy:
     def _changes_nothing(self, unit: Unit) -> bool:
         """Whether a command is ``cd`` to the work tree, where every command starts anyway."""
         return (unit.words is not None and len(unit.words) == 2 and unit.words[0] == "cd"
-                and ".." not in unit.words[1].split("/")   # the shell and the file system read it differently behind a link
-                and (self._workdir / unit.words[1]).resolve() == self._workdir.resolve())
+                and not getattr(unit.words[1], "computed", False)   # only these names: the shell could read any other differently
+                and unit.words[1] in (".", str(self._workdir), str(self._workdir.resolve())))
 
     def network_allowed(self, command: str) -> bool:
         """Whether a bash command may use the network: every simple command in it must match

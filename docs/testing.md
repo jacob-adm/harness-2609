@@ -37,9 +37,12 @@ their arguments. Each command that ran must be one that the reader returned, and
 | Debian bash 5.2 | 15,000 | 0 |
 | Debian `/bin/sh` (dash) | 15,000 | 0 |
 
-About 8,800 lines in each set ran a stand-in. Where a word holds a wildcard, a variable or `~`, only the name of the command is
-compared. As a check on the comparison, 8,000 lines that the full reader accepts were run the same way; 618 ran something else than the
-reader returned or wrote a file, which such lines may do. Random lines do not show that no other line exists.
+Each set used seed 21, and about 8,700 of its lines ran a stand-in. Where a word holds a wildcard, a variable or `~`, only the name of the
+command is compared. As a check on the comparison, 8,000 lines that the full reader accepts were run the same way (with `all` as the
+last argument, macOS bash). Of these, 594 ran something else than the reader returned or wrote a file, which such lines may do.
+
+An earlier version of this comparison found nothing, and a reviewer then found `-{},o,delete}`. Random lines do not
+show that no other such line exists.
 
 ## Injected faults
 

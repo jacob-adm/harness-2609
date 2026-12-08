@@ -128,10 +128,10 @@ tool = "bash"
 effect = "allow"
 read_only = true
 expansions = true
-command = '^(ls|cat|head|tail|wc|pwd|echo|true|false|which|stat|du|df|date|uname|whoami|printenv|grep|diff|basename|dirname|realpath)(\s[^<>]*)?$'
+command = '^(ls|cat|head|tail|wc|pwd|echo|true|false|which|stat|du|df|uname|whoami|printenv|grep|diff|basename|dirname|realpath)(\s[^<>]*)?$|^date( -[uR])*( \+[^\s<>]*)?$'
 reason = "inspects without changing anything"
-match = ["ls -la", "cat a.txt", "grep -rn TODO src", "pwd", "echo hi"]
-no_match = ["rm a.txt", "python3 run.py", "lsblk", "echo hi > a.txt", "cat a >> b"]
+match = ["ls -la", "cat a.txt", "grep -rn TODO src", "pwd", "echo hi", "date", "date -u +%F"]
+no_match = ["date -s 12:00", "date 0101000020", "rm a.txt", "python3 run.py", "lsblk", "echo hi > a.txt", "cat a >> b"]
 
 [[rule]]
 id = "output-variables"
@@ -178,10 +178,10 @@ id = "read-only-git"
 tool = "bash"
 effect = "allow"
 read_only = true
-command = '^git(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(status|diff|log|show|rev-parse|ls-files|blame|describe)(\s(?!--output)[^<>\s]*)*$'
+command = '^git(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(status|diff|log|show|rev-parse|ls-files|blame|describe)(\s(?!--(output|show-sig|help|ext-diff|textconv))[^<>\s]*)*$'
 reason = "git commands that only report"
 match = ["git status", "git diff HEAD~1", "git log --oneline -5"]
-no_match = ["git -C sub status", "git diff -*", "git diff --out{put=x,}", "git commit -m x", "git push", "git checkout main", "git branch -D old", "git diff --output=x.patch", "git log > log.txt", "git diff ${X---output=x}", "git diff {--output=x,--stat}"]
+no_match = ["git -C sub status", "git diff -*", "git diff --out{put=x,}", "git commit -m x", "git push", "git checkout main", "git branch -D old", "git diff --output=x.patch", "git log --show-signature", "git status --help", "git diff --ext-diff", "git log > log.txt", "git diff ${X---output=x}", "git diff {--output=x,--stat}"]
 
 # ---- Test commands: allowed only when commands run in the sandbox --------------------
 #
@@ -205,10 +205,10 @@ id = "test-pytest"
 tool = "bash"
 effect = "allow"
 sandbox = true
-command = '^(?!.*__SUBSTITUTION__)(\.?venv/bin/)?(python3?(\.\d+)? -m )?pytest( -[vqxsl]+| -p no:\w+| --(verbose|quiet|exitfirst|lf|ff|no-header|co|collect-only)| --maxfail[= ]\d+| --durations[= ]\d+| --tb[= ]\w+| -r\w+| -[km] (?!-)[^\s<>${}]+\$?| (?!-)[^\s<>${}]+\$?)*$'
+command = '^(?!.*__SUBSTITUTION__)(\.?venv/bin/)?(python3?(\.\d+)? -m )?pytest( -[vqxsl]+| -p no:\w+| --(verbose|quiet|exitfirst|lf|ff|no-header|co|collect-only)| --maxfail[= ]\d+| --durations[= ]\d+| --tb[= ]\w+| -r\w+| -[km] (?!-)[^\s<>${}]+\$?| (?![-@])[^\s<>${}]+\$?)*$'
 reason = "runs pytest"
 match = ["pytest", "pytest -xvs tests/test_a.py::test_b", "python3 -m pytest -q --tb=short 2>&1", "pytest -k 'a and not b'"]
-no_match = ["pytest --basetemp=src", "pytest --junitxml=a.py", "pytest -o cache_dir=src", "pytest -p plugin", "pytest -c other.ini", "pytest {--basetemp=src,}", "pytest ${X---basetemp=src}", "pytest > out.txt"]
+no_match = ["pytest @args.txt", "pytest --basetemp=src", "pytest --junitxml=a.py", "pytest -o cache_dir=src", "pytest -p plugin", "pytest -c other.ini", "pytest {--basetemp=src,}", "pytest ${X---basetemp=src}", "pytest > out.txt"]
 
 [[rule]]
 id = "test-node"
