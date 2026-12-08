@@ -4,12 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "harness-2609"
-version = "0.0.1"
+version = "0.1.0"
 description = "Coding agent harness that implements the design recommendations of arXiv 2609.00006"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = ["anthropic>=2.17,<3"]
+readme = "README.md"
+
+[project.urls]
+Repository = "https://github.com/jacob-adm/harness-2609"
+Paper = "https://arxiv.org/abs/2609.00006"
 
 [project.scripts]
 h2609 = "h2609.cli:main"

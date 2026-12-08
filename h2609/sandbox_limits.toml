@@ -5,6 +5,7 @@ credentials = [
     "~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.config/anthropic", "~/.config/gh", "~/.config/gcloud",
     "~/.docker/config.json", "~/.kube", "~/.azure", "~/.git-credentials", "~/.config/git/credentials", "~/.pypirc",
     "~/.cargo/credentials.toml", "~/.config/h2609/mcp.json", "~/.config/h2609/answers",
+    "~/.local/state/h2609",   # the logs hold the commands of every project
 ]
 
 # With every variable whose name begins with LC_. Any other may hold a secret, so the user has to name it (--pass-env).

@@ -12,7 +12,7 @@ from unittest import mock
 
 from h2609 import cli, question
 from h2609.acp import Session
-from h2609.answers import Answers
+from h2609.answers import Answers, project_of
 from h2609.cli import build_agent, build_policy
 from h2609.policy import DEFAULT_POLICY, PolicyError, load_rules
 from h2609.provider import Response, ScriptedModel, text, tool_use
@@ -81,6 +81,16 @@ class Asking(Kept):
                 f'[[rule]]\nid = "r"\ntool = "bash"\n{line}\ncommon = true\ncommand = "^make"\nmatch = ["make"]\nno_match = ["ls"]\n')
             with self.assertRaisesRegex(PolicyError, "common needs an allow rule"):
                 self.policy()
+
+
+    def test_req22_a_rule_for_a_directory_the_user_cannot_enter_does_not_stop_the_start(self):
+        locked = self.work.parent / "locked"
+        (locked / "a" / "b").mkdir(parents=True)
+        (self.own / "policy.toml").write_text(
+            f'[[rule]]\nid = "r"\ntool = "read_file"\npath = "{locked}/a/b/**"\nmatch = ["{locked}/a/b/c"]\nno_match = ["/x"]\n')
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o700)
+        self.assertEqual(self.policy().decide("read_file", {"path": str(locked / "a" / "b" / "c")}).rule, "r")
 
 
 class Keeping(Kept):
@@ -183,6 +193,31 @@ class Keeping(Kept):
         shouted = self.work.with_name("WORK")
         if shouted.exists():   # a file system that ignores letter case
             self.assertEqual(self.effect("make", work=shouted), "allow")
+
+    def test_req19_nothing_in_a_directory_gives_it_the_answers_of_another(self):
+        Answers(self.own).keep(project_of(self.other), "make", "always", False)
+        Answers(self.own).keep(project_of(self.work), "ls", "never", False)
+        for name in ("x", "kept.jsonl", ".git", "a"):
+            for target in (f"../other/{name}", "../other", str(self.other / name), str(self.other), name, "/nowhere/at/all"):
+                with self.subTest(name=name, target=target):
+                    (self.work / name).symlink_to(target)
+                    self.assertEqual(project_of(self.work), str(self.work))
+                    self.assertEqual(self.effect("make"), "ask")
+                    self.assertEqual(self.effect("ls"), "deny")
+                    (self.work / name).unlink()
+
+    def test_req20_the_logs_of_other_projects_cannot_be_read(self):
+        log = pathlib.Path(os.environ["HOME"]) / ".local" / "state" / "h2609" / "runs" / "other.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text("deploy --token MADEUP")
+        if platform_sandbox():
+            box = Sandbox(self.work, self.work.parent / "tmp")
+            self.assertEqual(box.run(f"cat '{log}'").stdout, "")
+            model = ScriptedModel([Response([tool_use("a", "read_file", path=str(log))], "tool_use"), Response([text("done")])])
+            build_agent(model, self.work, user_dir=self.own).run("task")
+            shown = json.dumps(model.requests[1]["messages"][-1])
+            self.assertNotIn("MADEUP", shown)
+            self.assertIn("credential directory", shown)
 
     def test_req21_a_kept_answer_is_named_as_what_decided(self):
         for command in ("cd .", "# note", "", "make"):

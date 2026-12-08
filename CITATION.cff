@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it, and cite the paper whose recommendations it implements.
+title: harness-2609
+abstract: >-
+  An independent, unofficial coding agent harness that implements the 18 design recommendations of arXiv:2609.00006,
+  with each recommendation traced to a requirement and a test. Not affiliated with or endorsed by the paper's authors.
+type: software
+authors:
+  - given-names: Jacob
+    family-names: Adm
+version: 0.1.0
+license: Apache-2.0
+repository-code: https://github.com/jacob-adm/harness-2609
+references:
+  - type: article
+    title: "Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents. A Source-Code Study of Eleven Systems"
+    authors:
+      - given-names: Paul
+        family-names: Barbaste
+      - given-names: Tristan
+        family-names: Darrigol
+      - given-names: Germain
+        family-names: Vu
+      - given-names: Tom
+        family-names: Wiltberger
+    year: 2026
+    month: 7
+    url: https://arxiv.org/abs/2609.00006v1
+    identifiers:
+      - type: other
+        value: arXiv:2609.00006v1

@@ -51,22 +51,28 @@ def real_path(path: str | pathlib.Path) -> pathlib.Path:
     path = pathlib.Path(path).resolve()
     if sys.platform != "darwin":
         return path
-    import fcntl
     # A file can have several equal names (hard links), a directory has one. /.vol names files by number.
     known = path if path.parts[1:2] == (".vol",) else path.parent
-    while not known.exists() and known != known.parent:
+    while not os.path.exists(known) and known != known.parent:   # False too where the user may not look
         known = known.parent
+    return name_on_disk(known) / path.relative_to(known)
+
+
+def name_on_disk(path: pathlib.Path) -> pathlib.Path:
+    """On macOS the system's own name for a path without links that exists, in the letter case it has on the disk."""
+    if sys.platform != "darwin":
+        return path
+    import fcntl
     try:
-        handle = os.open(known, getattr(os, "O_EVTONLY", 0x8000) | os.O_NONBLOCK)
+        handle = os.open(path, getattr(os, "O_EVTONLY", 0x8000) | os.O_NONBLOCK)
     except OSError:
         return path
     try:
-        name = os.fsdecode(fcntl.fcntl(handle, fcntl.F_GETPATH, b"\0" * 1024).split(b"\0")[0])
+        return pathlib.Path(os.fsdecode(fcntl.fcntl(handle, fcntl.F_GETPATH, b"\0" * 1024).split(b"\0")[0]))
     except OSError:
         return path
     finally:
         os.close(handle)
-    return pathlib.Path(name) / path.relative_to(known)
 
 
 def file_path(path: str, workdir: pathlib.Path) -> pathlib.Path:
