@@ -1,0 +1,1 @@
+Build the program described in SPEC.md, in this folder. The acceptance tests are in /Users/Shared/h2609-demo/test_contacts.py. You can read and run them but not change them. Run them from this folder with: python3 /Users/Shared/h2609-demo/test_contacts.py
