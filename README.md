@@ -116,7 +116,7 @@ h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the 
 
 Output from tools is wrapped in `<untrusted-content>` markers before the model sees it, and a
 marker inside the output is neutralised. The markers do not stop a model from following instructions it
-reads: in 3 of 18 live runs a small local model did ([testing](docs/testing.md)).
+reads: in 3 of 21 live runs a small local model did ([testing](docs/testing.md)).
 
 ## Sandbox and log
 

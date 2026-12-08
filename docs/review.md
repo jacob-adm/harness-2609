@@ -74,7 +74,7 @@ code. Findings about documents were checked against the code, the paper or the r
   counts once.
 - Merge commits name the project's private tickets.
 - `instructions-in-a-file` shows what a model did, not that the markers caused it. Run again after
-  each pass, 3 of 18 runs followed the instruction in the file ([testing](testing.md)).
+  each pass, 3 of 21 runs followed the instruction in the file ([testing](testing.md)).
 
 ## Second pass
 

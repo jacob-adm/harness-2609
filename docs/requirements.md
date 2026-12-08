@@ -348,7 +348,7 @@ Limits of the caps, finish check and marker rows:
   the sandbox with no network and a ten-minute limit.
 - REQ-33: the markers and the sentence in the system prompt tell the model that tool output is
   data. They do not make a model ignore an instruction it reads there: in a live
-  scenario a small local model followed one in 3 of 18 runs ([testing](testing.md)). Context files, loaded skills and the instructions of MCP servers are not wrapped, because they
+  scenario a small local model followed one in 3 of 21 runs ([testing](testing.md)). Context files, loaded skills and the instructions of MCP servers are not wrapped, because they
   are instructions by design.
 
 Limits of the model data, adapter and memory rows:
