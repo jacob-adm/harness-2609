@@ -10,7 +10,9 @@ import glob
 import os
 import pathlib
 import re
+import sys
 import tomllib
+import unicodedata
 from dataclasses import dataclass, replace
 from typing import Callable
 
@@ -21,7 +23,7 @@ EFFECTS = ("allow", "ask", "deny")
 WRITE_TOOLS = ("write_file", "search_replace")
 FILE_TOOLS = ("read_file", *WRITE_TOOLS)
 TOOLS = ("*", "bash", *FILE_TOOLS, "tool_search", "load_skill", "propose_memory")   # and mcp__<server>__<tool>
-TEXT, FLAGS = ("id", "tool", "effect", "reason", "command", "url", "path", "raw"), ("floor", "read_only", "network", "sandbox")
+TEXT, FLAGS = ("id", "tool", "effect", "reason", "command", "url", "path", "raw"), ("floor", "read_only", "network", "sandbox", "expansions")
 DEFAULT_POLICY = pathlib.Path(__file__).parent / "default_policy.toml"
 
 
@@ -37,12 +39,48 @@ class Unit:
     path: str | None = None
 
 
+def same_file_text(path: str) -> str:
+    """A path in one form for every spelling that a file system may take for the same file: without
+    regard to the case of letters or to how accents are written. Used to refuse, never to allow."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", path).casefold())
+
+
+def real_path(path: str | pathlib.Path) -> pathlib.Path:
+    """The path with links followed. On macOS one directory has several names without any link, such as
+    /System/Volumes/Data/Users for /Users; the system is asked for the usual one."""
+    path = pathlib.Path(path).resolve()
+    if sys.platform != "darwin":
+        return path
+    import fcntl
+    # A file can have several equal names (hard links), a directory has one. /.vol names files by number.
+    known = path if path.parts[1:2] == (".vol",) else path.parent
+    while not known.exists() and known != known.parent:
+        known = known.parent
+    try:
+        handle = os.open(known, getattr(os, "O_EVTONLY", 0x8000) | os.O_NONBLOCK)
+    except OSError:
+        return path
+    try:
+        name = os.fsdecode(fcntl.fcntl(handle, fcntl.F_GETPATH, b"\0" * 1024).split(b"\0")[0])
+    except OSError:
+        return path
+    finally:
+        os.close(handle)
+    return pathlib.Path(name) / path.relative_to(known)
+
+
+def file_path(path: str, workdir: pathlib.Path) -> pathlib.Path:
+    """The file a path in a tool call names. The policy, the question and the file tools all use this."""
+    p = pathlib.Path(os.path.expanduser(path))
+    return p if p.is_absolute() else pathlib.Path(workdir) / p
+
+
 def spellings(pattern: str) -> set[str]:
     """A path pattern as written, and with the links in its fixed part followed, as they are in a unit's path."""
     pattern = os.path.expanduser(pattern)
     parts = pattern.split("/")
     fixed = next((n for n, part in enumerate(parts) if glob.has_magic(part)), len(parts))
-    followed = glob.escape(os.path.realpath("/".join(parts[:fixed]) or "/"))
+    followed = glob.escape(str(real_path("/".join(parts[:fixed]) or "/")))
     return {pattern, "/".join([followed.rstrip("/"), *parts[fixed:]])}
 
 
@@ -55,27 +93,44 @@ class Rule:
     read_only: bool = False    # an allow rule that may also be used in plan mode
     network: bool = False      # a command this rule matches may use the network
     sandbox: bool = False      # an allow rule used only when commands run in the sandbox
+    expansions: bool = False   # an allow rule that also accepts words the shell may turn into options
     command: re.Pattern | None = None   # searched in one simple command (shellsplit.text_of)
     url: re.Pattern | None = None       # searched in each URL among a simple command's words
     path: str | None = None             # glob matched against the absolute path of a file tool
     raw: re.Pattern | None = None       # searched in the whole command line as written
     reason: str = ""
     level: str = "file"        # "file" or "session"
+    answer: bool = False       # an answer for exactly this call: its path is taken as it is
 
     def matches(self, tool: str, unit: Unit) -> bool:
         if self.tool not in ("*", tool):
             return False
+        if self.effect == "allow" and not self.expansions and (self.command or self.url) \
+                and any(getattr(word, "may_be_option", False) for word in unit.words or ()):
+            return False   # with a file named -delete, "find *" deletes
         if self.command is not None:
-            return unit.words is not None and bool(self.command.search(shellsplit.text_of(unit.words)))
-        if self.url is not None:
-            return unit.words is not None and any(self.url.search(u) for u in shellsplit.urls(unit.words))
+            return unit.words is not None and any(self.command.search(text) for text in self._texts(unit.words))
+        if self.url is not None:   # to allow a command, the rule must cover every address in it
+            found = [bool(self.url.search(u)) for u in shellsplit.urls(unit.words or ())]
+            return bool(found) and (all(found) if self.effect == "allow" else any(found))
         if self.path is not None:
-            return unit.path is not None and any(
-                fnmatch.fnmatchcase(unit.path, p)   # an answer was given for one file, wherever a link leads later
-                for p in (spellings(self.path) if self.level == "file" else (self.path,)))
+            if unit.path is None:
+                return False
+            # An answer was given for one file, wherever a link leads later.
+            patterns = spellings(self.path) if not self.answer else (self.path,)
+            return any(fnmatch.fnmatchcase(unit.path, p) or self.effect != "allow" and
+                       fnmatch.fnmatchcase(same_file_text(unit.path), same_file_text(p)) for p in patterns)
         if self.raw is not None:
             return unit.raw is not None and bool(self.raw.search(unit.raw))
         return unit.raw is None    # a rule with no pattern covers every command or path of its tool
+
+    def _texts(self, words) -> list[str]:
+        """The command as text. A rule that refuses or asks also sees the program's name in small letters,
+        because some file systems find ``SUDO`` too."""
+        texts = [shellsplit.text_of(words)]
+        if self.effect != "allow" and words and words[0] != words[0].lower():
+            texts.append(shellsplit.text_of([words[0].lower(), *words[1:]]))
+        return texts
 
 
 @dataclass(frozen=True)
@@ -102,17 +157,16 @@ def units_for(tool: str, args: dict, workdir: pathlib.Path) -> tuple[list[Unit],
             # Not readable with confidence. Floor rules still see a crude split of the line,
             # quoted text included: for a line already refused as unreadable, over-matching is safe.
             crude = [f.split() for f in re.split(r"[;|&()`\n]|\$\(", raw)]
-            return [Unit(raw=raw)] + [Unit(words=tuple(w)) for w in crude if w], str(error)
+            return [Unit(raw=raw)] + [Unit(words=tuple(w)) for f in crude for w in shellsplit.behind_wrappers(f)], str(error)
         return [Unit(raw=raw)] + [Unit(words=tuple(c)) for c in commands], ""
     if tool in FILE_TOOLS:
-        p = pathlib.Path(os.path.expanduser(str(args.get("path", ""))))
-        return [Unit(path=str((p if p.is_absolute() else pathlib.Path(workdir) / p).resolve()))], ""
+        return [Unit(path=str(real_path(file_path(str(args.get("path", "")), workdir))))], ""
     return [Unit()], ""
 
 
 def _compile(table: dict, source: str) -> Rule:
-    known = {"id", "tool", "effect", "floor", "read_only", "network", "sandbox", "command", "url", "path", "raw",
-             "reason", "match", "no_match"}
+    known = {"id", "tool", "effect", "floor", "read_only", "network", "sandbox", "expansions", "command", "url", "path",
+             "raw", "reason", "match", "no_match"}
     rule_id = table.get("id")
     if not rule_id or not isinstance(rule_id, str):
         raise PolicyError(f"{source}: a rule has no id, or one that is not text")
@@ -140,7 +194,9 @@ def _compile(table: dict, source: str) -> Rule:
         raise PolicyError(f"{source}: rule {rule_id}: network needs an allow rule with a command or url pattern")
     if table.get("sandbox") and (effect != "allow" or table.get("tool") != "bash"):
         raise PolicyError(f"{source}: rule {rule_id}: sandbox needs an allow rule for bash")
-    fields = {k: table[k] for k in ("tool", "effect", "floor", "read_only", "network", "sandbox", "reason")
+    if table.get("expansions") and (effect != "allow" or "command" not in table):
+        raise PolicyError(f"{source}: rule {rule_id}: expansions needs an allow rule with a command pattern")
+    fields = {k: table[k] for k in ("tool", "effect", "floor", "read_only", "network", "sandbox", "expansions", "reason")
               if k in table}
     for scope in scopes:
         try:
@@ -212,15 +268,16 @@ class Policy:
     def _changes_nothing(self, unit: Unit) -> bool:
         """Whether a command is ``cd`` to the work tree, where every command starts anyway."""
         return (unit.words is not None and len(unit.words) == 2 and unit.words[0] == "cd"
-                and (self._workdir / unit.words[1]).resolve() == self._workdir.resolve())
+                and not getattr(unit.words[1], "computed", False)   # only these names: the shell could read any other differently
+                and unit.words[1] in (".", str(self._workdir), str(self._workdir.resolve())))
 
     def network_allowed(self, command: str) -> bool:
         """Whether a bash command may use the network: every simple command in it must match
-        a rule that grants the network. An unreadable command never gets it."""
+        a rule that grants the network. A line that is not plain never gets it."""
         units, unreadable = units_for("bash", {"command": command}, self._workdir)
         grants = [r for r in (*self._session, *self._rules) if r.network]
         commands = [u for u in units[1:] if not self._changes_nothing(u)]
-        return bool(commands) and not unreadable and all(
+        return bool(commands) and not unreadable and shellsplit.plain(command) and all(
             any(r.matches("bash", unit) for r in grants) for unit in commands)
 
     def decide(self, tool: str, args: dict) -> Decision:
@@ -257,6 +314,10 @@ class Policy:
                     if effect == "ask" and self._mode == "plan":
                         return Decision("deny", "plan-mode", "plan mode runs only what a read-only rule allows")
                     return verdict
+        if tool == "bash" and line is None and not shellsplit.plain(units[0].raw):
+            if self._mode == "plan":
+                return Decision("deny", "plan-mode", "plan mode runs only plain command lines")
+            return Decision("ask", "not-plain", "rules allow only plain command lines")
         if not verdicts:
             return Decision("allow", "empty-command")
         return Decision("allow", ", ".join(dict.fromkeys(v.rule for v in verdicts)),
@@ -280,7 +341,7 @@ class Policy:
             scope = {"raw": re.compile(r"\A" + re.escape(unit.raw) + r"\Z")}
         else:
             scope = {"path": glob.escape(unit.path)} if unit.path is not None else {}
-        self.add_session_rule(Rule(id=f"session-{len(self._session) + 1}", tool=tool, effect="allow", **scope))
+        self.add_session_rule(Rule(id=f"session-{len(self._session) + 1}", tool=tool, effect="allow", answer=True, **scope))
 
     def check(self, tool: str, args: dict) -> Decision:
         """Decide, and settle an 'ask' with the person at the keyboard when there is one."""

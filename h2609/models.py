@@ -50,8 +50,8 @@ def check(info, name: str) -> None:
     for key in ("input_per_mtok", "output_per_mtok", "cache_write_multiplier", "cache_read_multiplier", "timeout"):
         if type(info.get(key, 1)) not in (int, float) or info.get(key, 1) < 0:
             raise ModelError(f"{name}: {key} must be a number")
-    for key in ("provider", "api_key_env", "effort"):
-        if not isinstance(info.get(key, ""), str):
+    for key in ("provider", "api_key_env", "effort"):   # null is the same as not given, where that is possible
+        if not isinstance(info.get(key, ""), str) and (info[key] is not None or key in REQUIRED):
             raise ModelError(f"{name}: {key} must be text")
     if "base_url" in info and not str(info["base_url"]).startswith(("http://", "https://")):
         raise ModelError(f"{name}: base_url must begin with http:// or https://")

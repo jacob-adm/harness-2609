@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import endings, fuzzy
+from .policy import file_path
 from .sandbox import environment, run_command
 
 OUTPUT_LIMIT = 25_000
@@ -71,8 +72,7 @@ def builtin_tools(workdir: pathlib.Path, sandbox=None, network_for=None,
     workdir = pathlib.Path(workdir)
 
     def resolve(path: str) -> pathlib.Path:
-        p = pathlib.Path(path)
-        return p if p.is_absolute() else workdir / p
+        return file_path(path, workdir)
 
     def bash(command: str) -> str:
         try:

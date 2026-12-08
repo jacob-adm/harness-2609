@@ -172,8 +172,12 @@ class Ends(CommandLine):
         process = self.start("task", script=[DONE])
         process.kill()
         process.communicate()
-        (self.home / ".config" / "h2609" / "mcp.json").write_text(json.dumps({"servers": {"s": {
-            "command": [sys.executable, "-c", source, str(self.work / "pid")]}}}))
+        ready = ("import os, pathlib, runpy, sys; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); "
+                 "import atexit, time; atexit.register(time.sleep, 60); "   # it does not end by itself when its input closes
+                 "sys.argv = [sys.argv[2], '1']; runpy.run_path(sys.argv[0], run_name='__main__')")
+        (self.home / ".config" / "h2609" / "mcp.json").write_text(json.dumps({"servers": {
+            "first": {"command": [sys.executable, "-c", ready, str(self.work / "first"), str(ROOT / "tests" / "mcp_test_server.py")]},
+            "s": {"command": [sys.executable, "-c", source, str(self.work / "pid")]}}}))
         process = self.start("task", script=[DONE])
         self.wait_for("pid")
         time.sleep(0.2)
@@ -181,8 +185,9 @@ class Ends(CommandLine):
         _, errors = process.communicate(timeout=20)
         self.assertNotIn("Traceback", errors)
         self.assertEqual(process.returncode, 130)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(int((self.work / "pid").read_text()), 0)
+        for name in ("first", "pid"):
+            with self.assertRaises(ProcessLookupError, msg=name):
+                os.kill(int((self.work / name).read_text()), 0)
 
     def test_req28_servers_are_closed_after_a_run_and_when_they_fail(self):
         started = []
@@ -239,18 +244,25 @@ class Facts(CommandLine):
 
     def test_req12_an_empty_section_and_a_heading_only_mentioned(self):
         target = self.work / "AGENTS.md"
+        code = "```sh\n# build first\n## Remembered facts\nmake\n```\n"
         for before, after in (("## Remembered facts\n\n## Next\n", "## Remembered facts\n\n- new\n\n## Next\n"),
+                              ("## Remembered facts\n\n# Next\n", "## Remembered facts\n\n- new\n\n# Next\n"),
+                              (f"## Remembered facts\n\n- old\n\n{code}\n## N\n", f"## Remembered facts\n\n- old\n\n{code}- new\n\n## N\n"),
+                              (code, f"{code}\n## Remembered facts\n\n- new\n"),
+                              ("## Remembered facts  \n\n- old\n", "## Remembered facts  \n\n- old\n- new\n"),
+                              ("\ufeff## Remembered facts ##\n\n- old\n", "\ufeff## Remembered facts ##\n\n- old\n- new\n"),
                               ("## Remembered facts\n", "## Remembered facts\n\n- new\n"),
                               ("See ## Remembered facts below.\n", "See ## Remembered facts below.\n\n## Remembered facts\n\n- new\n")):
-            target.write_text(before)
+            target.write_text(before, encoding="utf-8")
             self.inbox.accept(self.inbox.propose("new", self.work)["id"])
-            self.assertEqual(target.read_text(), after)
+            self.assertEqual(target.read_text(encoding="utf-8"), after)
 
     def test_req12_the_list_shows_hidden_characters(self):
         self.inbox.propose("good\x1b[2K\x1b[1Gbad", self.work)
         shown = self.run_cli("--memory-list").stdout
         self.assertNotIn("\x1b", shown)
         self.assertIn("good\\x1b[2K", shown)
+        self.assertIn("good\\x1b[2K", self.run_cli("--memory-reject", "1").stdout)
 
     def test_req12_a_file_that_cannot_be_used_is_reported(self):
         (self.work / "AGENTS.md").write_bytes(b"\xff")
@@ -282,6 +294,8 @@ class SkillFiles(Workdir):
             _, found = self.skill(f"\ufeff---\nname: s\ndescription: {mark}\n  Makes a release\n  of the project.\nother: x\n---\nBODY")
             self.assertIn("- s: Makes a release of the project.\n", prompt_section(found))
             self.assertNotIn("name: s", skill_tool(found).run(name="s"))
+        _, found = self.skill("---\nname: s\ndescription: >\n  Makes a release\n\n  of the project.\n---\nBODY")
+        self.assertIn("- s: Makes a release of the project.\n", prompt_section(found))
 
     def test_req27_a_loaded_skill_says_where_its_files_are(self):
         place, found = self.skill("---\nname: s\ndescription: d\n---\nRun scripts/go.py")
@@ -291,9 +305,12 @@ class SkillFiles(Workdir):
 class ModelData(Workdir):
     def test_req03_fields_of_the_wrong_kind_are_refused(self):
         good = {"provider": "anthropic", "context_window": 9000, "max_tokens": 10}
-        for key in ("api_key_env", "effort"):
+        for key in ("api_key_env", "effort", "provider"):
             with self.assertRaisesRegex(ModelError, key):
                 check({**good, key: 5}, "m")
+        check({**good, "api_key_env": None, "effort": None}, "m")
+        with self.assertRaisesRegex(ModelError, "provider"):
+            check({**good, "provider": None}, "m")
         (self.dir / "models.json").write_text('{"default": ["m"]}')
         with self.assertRaisesRegex(ModelError, "default"):
             load_models(self.dir / "models.json")

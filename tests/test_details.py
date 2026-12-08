@@ -57,12 +57,13 @@ class Rules(Workdir):
 
 
 class Credentials(Workdir):
-    def test_req20_an_edit_cannot_read_a_credential_file_in_the_work_tree(self):
+    def test_req20_an_edit_cannot_read_a_credential_file_where_it_may_write(self):
         secret = self.dir / ".aws" / "credentials"
         secret.parent.mkdir()
         secret.write_text("key = old\n")
         with mock.patch.dict(os.environ, {"HOME": str(self.dir)}):
-            tools = builtin_tools(self.dir, Sandbox(self.dir, tempfile.gettempdir()))
+            (self.dir / "work").mkdir()
+            tools = builtin_tools(self.dir / "work", Sandbox(self.dir / "work", self.dir))
         with self.assertRaisesRegex(PermissionError, "credential"):
             tools["search_replace"].run(path=str(secret), search="old", replace="new")
         self.assertEqual(secret.read_text(), "key = old\n")

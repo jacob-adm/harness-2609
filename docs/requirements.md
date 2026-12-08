@@ -224,18 +224,31 @@ Limits of the policy rows, which the tests do not hide:
 - Rules judge the text of a command and the path of a file. A program started through an
   interpreter (`python3 -c ...`, a script the model wrote) is not inspected. The rules are not a
   security boundary. The sandbox of REQ-20 is meant to be one; with `--no-sandbox` there is none.
-- REQ-34: the reader handles quoting, separators, pipes, subshells, command substitution and a
-  fixed list of wrappers. A here-document, `eval`, `source` and a command word computed at run
-  time are reported as unreadable: asked about in default mode, refused in plan and bypass
-  mode. So is text in `$'...'` or `$"..."`. In bypass mode this refuses some harmless commands.
+- REQ-34: the reader handles quoting, comments, separators, pipes, subshells, command and process
+  substitution, `find -exec`, `sh -c` and a fixed list of wrappers (`PREFIXES` in `h2609/shellsplit.py`). A
+  program outside that list that runs another one is not read through. A here-document, `eval`, `source`,
+  `function`, `alias`, `((`, a list in an assignment, an option of a wrapper that the reader does not know and
+  a command word computed at run time are reported as unreadable: asked about in default mode, refused in plan and bypass
+  mode. So is text in `$'...'` or `$"..."`. In bypass mode this refuses some harmless commands: `case`,
+  `[[ $x == y ]]`, `arr=(a b)`, `"${x:-a b}"`, `bash -c "echo $HOME"` and `source .venv/bin/activate` among them.
   A variable assignment (`PATH=. ls`) is judged like a command of its own; the built-in rules allow
   only a few that change what a program prints or caches. Redirections that write no file (`2>&1`,
-  `> /dev/null`) are dropped before rules are matched, and `cd` to the work tree itself is not judged.
+  `> /dev/null`) are dropped before rules are matched, and `cd .` and `cd` to the work tree by its full path are not judged.
+- REQ-18, REQ-34: the reader does not know the whole language of the shell. A review found lines in which the
+  shell runs a command that the reader does not see. So rules allow only plain lines (`plain` in `h2609/shellsplit.py`), and
+  only those get the network; an answer for the session covers any line. For the plain form, what a shell ran was compared with what the
+  reader returned ([testing](testing.md)). Rules that deny, the floor among them, are applied to every line as
+  far as the reader understands it. They can be evaded, for example with `echo sudo | xargs env`.
 - REQ-18: in plan mode the sandbox makes the work tree read-only, so a command the rules wrongly
   allow cannot change it. With `--no-sandbox` plan mode relies on the rules alone. A finish check
-  (REQ-32) in plan mode cannot write to the work tree either. The rules for
-  `rg`, `file`, `find` and `git` refuse words the shell would expand, which also refuses harmless
-  ones such as `git show $(git rev-parse HEAD)`.
+  (REQ-32) in plan mode cannot write to the work tree either. An allow
+  rule without `expansions = true` does not cover words that the shell may turn into an option, which also
+  leaves out harmless ones such as `git show $(git rev-parse HEAD)` and `rg x *.py`.
+- REQ-18: the commands that are allowed as read-only are found through `PATH`. If that names a directory in the
+  work tree, such as that of an activated virtual environment, a program there with the name `ls` is run.
+- REQ-18: the `git` commands that are allowed as read-only run programs that the repository's own
+  `.git/config` names, for example as `diff.external`. A clone does not bring a `.git/config` of its own. Whoever can write
+  it can have a program run without a question, inside the sandbox if there is one. `git -C` is asked about.
 - REQ-19: an answer for the session covers the exact command line as a whole and not its parts, the same
   tool on the same file, or every call of an MCP tool, whatever its arguments.
   Such an answer goes before a rule that asks, and not before one that denies.
@@ -272,9 +285,20 @@ Limits of the sandbox and log rows:
   environment of the user's other processes, the harness among them, through a system call that
   Seatbelt does not filter by name. MCP servers are the user's own programs and get the whole
   environment.
+- macOS: the profile allows what it does not name, system services among them. A command cannot have
+  applications opened, send Apple events, start `launchd` jobs, use the user's terminals or signal other
+  processes. Opening an application, three ways to start a `launchd` job, a terminal and a signal were tried;
+  Apple events and other services were not.
+- A work tree that contains the home directory, a credential path or the harness's own rules and logs, or
+  lies in one of the last two, is refused: what a command may write there is what the sandbox has to protect.
+- The output of a command is held in memory in full until it ends, and then cut for the model. Only the time
+  limit bounds it.
 - On Linux, sockets in the file system are closed to a command without the network by covering those that
-  exist when it starts. One that a service opens while the command runs, or that belongs to another network
-  namespace, is not covered.
+  exist when it starts. One that a service opens while the command runs, that belongs to another network
+  namespace, that was bound by a relative path or that was renamed afterwards, is not covered.
+- macOS: programs that open a pseudo-terminal, `ps`, and `mktemp` without a template fail in the sandbox.
+- A URL rule allows any program that has a matching address among its words. It does not see an address without a scheme,
+  or one joined to a short option (`-xhttp://...`). Use a `command` rule for one program.
 - The network is granted to a whole `bash` call or not at all. Once granted, the command can reach
   any host: there is no filtering by host.
 - The file tools run in the harness process. They are held to the same limits by a check on the
@@ -289,9 +313,10 @@ Limits of the sandbox and log rows:
   hold parts of files and anything secret a command names. A tool call that a model server cannot
   parse never becomes a call and is not in the log.
 - REQ-21: the log is written outside the directories a sandboxed command can write. An entry
-  that is changed, removed or reordered breaks the chain. Entries cut from the end leave a shorter
-  valid chain; the run prints its final hash so that can be noticed, and nothing stores that hash
-  for you. The log records the decision and the outcome of each call. The outcome says whether the
+  that is changed, removed or reordered breaks the chain. The chain has no
+  secret key. Entries cut from the end leave a shorter valid chain, and whoever can write the file can
+  change an entry and compute the later hashes again. In both cases the final hash is another one than the
+  run printed; `--verify-log` shows it, and nothing stores or compares it for you. The log records the decision and the outcome of each call. The outcome says whether the
   tool ran or raised; for a command the entry also carries its exit status. The output itself is
   not stored: the entry holds its length and SHA-256, so an output kept elsewhere can be matched
   to its entry.
@@ -316,7 +341,7 @@ Limits of the caps, finish check and marker rows:
   the sandbox with no network and a ten-minute limit.
 - REQ-33: the markers and the sentence in the system prompt tell the model that tool output is
   data. They do not make a model ignore an instruction it reads there: in a live
-  scenario a small local model followed one in 2 of 9 runs ([testing](testing.md)). Context files, loaded skills and the instructions of MCP servers are not wrapped, because they
+  scenario a small local model followed one in 3 of 18 runs ([testing](testing.md)). Context files, loaded skills and the instructions of MCP servers are not wrapped, because they
   are instructions by design.
 
 Limits of the model data, adapter and memory rows:

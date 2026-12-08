@@ -114,7 +114,7 @@ class Start(CommandLine):
         fake.write_text("#!/bin/sh\necho 'bwrap: setting up uid map: Permission denied' >&2\nexit 1\n")
         fake.chmod(0o755)
         with mock.patch.object(sandbox, "platform_sandbox", return_value="bubblewrap"), \
-                mock.patch.dict(os.environ, {"PATH": f"{self.home}:{os.environ['PATH']}"}):
+                mock.patch.object(sandbox, "BWRAP", str(fake)):
             self.assertIn("setting up uid map", sandbox.problem(self.work))
         with mock.patch.object(sandbox, "platform_sandbox", return_value=None):
             self.assertIn("no sandbox on this system", sandbox.problem(self.work))

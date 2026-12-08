@@ -117,18 +117,21 @@ effect = "allow"
 read_only = true
 reason = "a search only changes which tools are listed"
 
-# The rules for rg, file, find and git start with a check for words the shell would expand
-# ($X, ${X}, $(...), {a,b}): the expansion could be an option that runs a program or writes a file.
+# An allow rule does not cover a command with a word that the shell may turn into an option, such as
+# *, $X, $(...) or {a,b}: it could be one that runs a program or writes a file. "expansions = true"
+# lifts that, for programs that have no such option. ./*.py and 'x*' are not such words.
+# git is not allowed with -C: a repository inside the work tree can name programs that git then runs.
 
 [[rule]]
 id = "read-only-commands"
 tool = "bash"
 effect = "allow"
 read_only = true
-command = '^(ls|cat|head|tail|wc|pwd|echo|true|false|which|stat|du|df|date|uname|whoami|printenv|grep|diff|basename|dirname|realpath)(\s[^<>]*)?$'
+expansions = true
+command = '^(ls|cat|head|tail|wc|pwd|echo|true|false|which|stat|du|df|uname|whoami|printenv|grep|diff|basename|dirname|realpath)(\s[^<>]*)?$|^date( -[uR])*( \+[^\s<>]*)?$'
 reason = "inspects without changing anything"
-match = ["ls -la", "cat a.txt", "grep -rn TODO src", "pwd", "echo hi"]
-no_match = ["rm a.txt", "python3 run.py", "lsblk", "echo hi > a.txt", "cat a >> b"]
+match = ["ls -la", "cat a.txt", "grep -rn TODO src", "pwd", "echo hi", "date", "date -u +%F"]
+no_match = ["date -s 12:00", "date 0101000020", "rm a.txt", "python3 run.py", "lsblk", "echo hi > a.txt", "cat a >> b"]
 
 [[rule]]
 id = "output-variables"
@@ -148,7 +151,7 @@ read_only = true
 command = '^rg(?!.*\s--(pre|hostname-bin))(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))(\s[^<>]*)?$'
 reason = "a search without an option that runs a program"
 match = ["rg TODO src", "rg -n 'foo$' .", "rg 'x{2}' ."]
-no_match = ["rg --pre ./run x .", "rg --pre=./run x", "rg --hostname-bin ./run x", "rg ${X---pre=./run} x", "rg x > out.txt"]
+no_match = ["rg x *", "rg --pre ./run x .", "rg --pre=./run x", "rg --hostname-bin ./run x", "rg ${X---pre=./run} x", "rg x > out.txt"]
 
 [[rule]]
 id = "read-only-file"
@@ -168,17 +171,17 @@ read_only = true
 command = '^find(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(?!(.*\s)?-(delete|exec|execdir|ok|okdir|fprint\w*|fls)(\s|$))[^<>]*$'
 reason = "find without an action that changes or runs something"
 match = ["find . -name '*.py'", "find src -type f"]
-no_match = ["find . -delete", "find . -name x -exec rm {} +", "finder", "find . > out.txt", "find . ${X--delete}"]
+no_match = ["find . -del*", "find *", "find . -delete", "find . -name x -exec rm {} +", "finder", "find . > out.txt", "find . ${X--delete}"]
 
 [[rule]]
 id = "read-only-git"
 tool = "bash"
 effect = "allow"
 read_only = true
-command = '^git(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(-C\s\S+\s)?(status|diff|log|show|rev-parse|ls-files|blame|describe)(\s(?!--output)[^<>\s]*)*$'
+command = '^git(?!.*(\$[^\s)|]|__SUBSTITUTION__|\s\{))\s(status|diff|log|show|rev-parse|ls-files|blame|describe)(\s(?!--(output|show-sig|help|ext-diff|textconv))[^<>\s]*)*$'
 reason = "git commands that only report"
-match = ["git status", "git diff HEAD~1", "git log --oneline -5", "git -C sub status"]
-no_match = ["git commit -m x", "git push", "git checkout main", "git branch -D old", "git diff --output=x.patch", "git log > log.txt", "git diff ${X---output=x}", "git diff {--output=x,--stat}"]
+match = ["git status", "git diff HEAD~1", "git log --oneline -5"]
+no_match = ["git -C sub status", "git diff -*", "git diff --out{put=x,}", "git commit -m x", "git push", "git checkout main", "git branch -D old", "git diff --output=x.patch", "git log --show-signature", "git status --help", "git diff --ext-diff", "git log > log.txt", "git diff ${X---output=x}", "git diff {--output=x,--stat}"]
 
 # ---- Test commands: allowed only when commands run in the sandbox --------------------
 #
@@ -202,10 +205,10 @@ id = "test-pytest"
 tool = "bash"
 effect = "allow"
 sandbox = true
-command = '^(?!.*__SUBSTITUTION__)(\.?venv/bin/)?(python3?(\.\d+)? -m )?pytest( -[vqxsl]+| -p no:\w+| --(verbose|quiet|exitfirst|lf|ff|no-header|co|collect-only)| --maxfail[= ]\d+| --durations[= ]\d+| --tb[= ]\w+| -r\w+| -[km] (?!-)[^\s<>${}]+\$?| (?!-)[^\s<>${}]+\$?)*$'
+command = '^(?!.*__SUBSTITUTION__)(\.?venv/bin/)?(python3?(\.\d+)? -m )?pytest( -[vqxsl]+| -p no:\w+| --(verbose|quiet|exitfirst|lf|ff|no-header|co|collect-only)| --maxfail[= ]\d+| --durations[= ]\d+| --tb[= ]\w+| -r\w+| -[km] (?!-)[^\s<>${}]+\$?| (?![-@])[^\s<>${}]+\$?)*$'
 reason = "runs pytest"
 match = ["pytest", "pytest -xvs tests/test_a.py::test_b", "python3 -m pytest -q --tb=short 2>&1", "pytest -k 'a and not b'"]
-no_match = ["pytest --basetemp=src", "pytest --junitxml=a.py", "pytest -o cache_dir=src", "pytest -p plugin", "pytest -c other.ini", "pytest {--basetemp=src,}", "pytest ${X---basetemp=src}", "pytest > out.txt"]
+no_match = ["pytest @args.txt", "pytest --basetemp=src", "pytest --junitxml=a.py", "pytest -o cache_dir=src", "pytest -p plugin", "pytest -c other.ini", "pytest {--basetemp=src,}", "pytest ${X---basetemp=src}", "pytest > out.txt"]
 
 [[rule]]
 id = "test-node"

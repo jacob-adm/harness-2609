@@ -65,7 +65,8 @@ the skill, and files that cannot be read as text. A skill with a finding is quar
 h2609 --skills-release NAME
 ```
 
-A release ends when any file of the skill changes. The rules are data in
+A release ends when any file of the skill changes, except Finder's `.DS_Store` files and files in a linked
+directory outside the skill. The rules are data in
 [`h2609/skill_rules.toml`](h2609/skill_rules.toml). The scan finds known signs; it does not show
 that a skill is safe.
 
@@ -113,7 +114,7 @@ h2609 --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the 
 
 Output from tools is wrapped in `<untrusted-content>` markers before the model sees it, and a
 marker inside the output is neutralised. The markers do not stop a model from following instructions it
-reads: in 2 of 9 live runs a small local model did ([testing](docs/testing.md)).
+reads: in 3 of 18 live runs a small local model did ([testing](docs/testing.md)).
 
 ## Sandbox and log
 
@@ -122,7 +123,8 @@ on Linux (`bwrap` must be installed, and allowed to create user namespaces: Ubun
 `sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or a profile for `bwrap`). A command can write only to the work tree and a temporary
 directory, cannot read the credential paths listed in `h2609/sandbox_limits.toml`, and has no network
 unless a rule with `network = true` matches every command in the line. If the sandbox is missing or
-does not start, neither does the harness; `--no-sandbox` runs commands unconfined.
+does not start, neither does the harness; `--no-sandbox` runs commands unconfined. The work tree cannot be
+your home directory, or another one that holds credential paths or the harness's own rules and logs.
 
 **What the model provider receives.** The task, the context files, every file the model reads and
 the output of every command go to the provider of the model you choose. Reading is allowed without
@@ -180,6 +182,16 @@ A `bash` command is split into its simple commands before rules are matched, so 
 not mistaken for a command. A command the harness cannot read, such as a here-document or `eval`,
 is asked about in default mode and refused in the other two. Your own rules that deny are applied to it
 roughly, word by word, so one can also refuse a command that only contains the text.
+
+A rule can only allow a plain line: words without braces, quoted text, `$NAME`, `$?`, comments, the separators `;`, `&&`, `||`, `|` and
+line breaks, and redirections that write no file. A line with anything else, such as `$(...)`, `( )`, `if` or
+`> file`, is asked about in default mode, whatever the rules say, and refused in plan mode. The shell's language has
+too many corners to be sure what such a line runs. For the same reason the floor rules find the usual spellings of a command in
+bypass mode, not every one.
+
+A rule that allows a command does not cover one with a word that the shell may turn into an option, such as
+`*`, `$X` or `{a,b}`: with a file named `-delete`, `find *` deletes. Write `./*` instead, or put
+`expansions = true` in a rule for a program whose options are all harmless.
 
 - [Requirements](docs/requirements.md): one requirement and acceptance test per recommendation,
   with every deviation stated.

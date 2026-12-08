@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime
 import json
 import pathlib
+import re
 
 from . import endings
 from .context import NAMES, repository_root
@@ -78,15 +79,32 @@ class Inbox:
         except UnicodeDecodeError as error:
             raise ValueError(f"{target}: {error}") from error
         lines = endings.plain(raw).rstrip("\n").split("\n") if raw.strip() else []
-        if HEADING not in lines:
+        headings = _headings(lines)
+        start = next((n + 1 for n, title in headings if title == HEADING), None)
+        if start is None:
             lines += ["", HEADING, ""] if lines else [HEADING, ""]
-        start = lines.index(HEADING) + 1
-        stop = next((n for n in range(start, len(lines)) if lines[n].startswith(("# ", "## "))), len(lines))
+            start = len(lines) - 1
+        stop = next((n for n, _ in headings if n >= start), len(lines))
         section = "\n".join(lines[start:stop]).strip("\n")
         lines[start:stop] = ["", *([section] if section else []), f"- {entry['fact']}", ""]
         endings.write(target, raw, "\n".join(lines).rstrip("\n") + "\n")
         self._take(entry_id)
         return target
+
+
+def _headings(lines: list[str]) -> list[tuple[int, str]]:
+    """The headings of the first two levels with their line numbers, without those in code blocks."""
+    found, fence = [], ""
+    for n, line in enumerate(lines):
+        mark = re.match(r" {0,3}(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if mark and mark[1].startswith(fence) and not mark[2].strip():
+                fence = ""
+        elif mark and not (mark[1][0] == "`" and "`" in mark[2]):
+            fence = mark[1]
+        elif title := re.fullmatch(r"\ufeff?(#{1,2})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*", line):
+            found.append((n, f"{title[1]} {title[2]}"))
+    return found
 
 
 def memory_tool(inbox: Inbox, cwd: pathlib.Path) -> Tool:
