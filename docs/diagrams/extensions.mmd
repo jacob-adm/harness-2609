@@ -1,0 +1,27 @@
+flowchart TD
+    subgraph SK["Skills"]
+        S1["Skill directory"] --> S2{{"Trusted by the person?"}}
+        S2 -- no --> S3["Not offered"]
+        S2 -- yes --> S4{{"Scan finds something?"}}
+        S4 -- "yes, until released" --> S3
+        S4 -- no --> S5["Name and description<br/>in the prompt"]
+        S5 -- load_skill --> S6["Instructions"]
+    end
+    subgraph MS["MCP servers"]
+        M1["mcp.json in the<br/>user's directory"] --> M2["Server started,<br/>tools listed"]
+        M2 --> M3{{"More than 15<br/>tools in all?"}}
+        M3 -- no --> M4["All are offered"]
+        M3 -- yes --> M5["tool_search adds<br/>them on demand"]
+        M4 --> M6["Policy and log,<br/>like any tool"]
+        M5 --> M6
+    end
+    subgraph ME["Memory"]
+        F1["propose_memory"] --> F2[("Inbox that no<br/>session loads")]
+        F2 --> F3{{"The person accepts?"}}
+        F3 -- no --> F4["Discarded"]
+        F3 -- yes --> F5["Context file of<br/>the repository"]
+        F5 --> F6["Later sessions<br/>read it"]
+    end
+    class S2,S4,F3,M6 enforced
+    class S3,F4 stop
+    class S6,F6 good

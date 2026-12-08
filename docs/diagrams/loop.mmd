@@ -1,0 +1,27 @@
+flowchart TD
+    T["Task added to the conversation"] --> C{{"A cap reached?"}}
+    C -- yes --> X["stopped"]
+    C -- no --> N["Compaction, if the window is nearly full"]
+    N --> M["Model call"]
+    M -- "context overflow" --> O["Compact, try once more"]
+    O -- "still too large" --> Z["error"]
+    O -- "fits" --> R
+    M --> R{{"What came back?"}}
+    R -- "refusal" --> Y["refused"]
+    R -- "invalid JSON, empty or cut off" --> I["The model is told what was wrong"]
+    I --> C
+    R -- "tool calls" --> V{{"Next call:<br/>well formed?"}}
+    V -- no --> K
+    V -- yes --> G{{"Policy allows it?"}}
+    G -- no --> K["The reason goes back as an error"]
+    G -- yes --> U["Tool runs, output is shortened<br/>and marked as data"]
+    U --> D{{"More calls<br/>in this answer?"}}
+    K --> D
+    D -- "yes, in order" --> V
+    D -- no --> C
+    R -- "final answer" --> F{{"Finish check?"}}
+    F -- "fails, output goes back" --> C
+    F -- "passes, or none given" --> A["answered"]
+    class X,Y,Z stop
+    class A good
+    class C,G,F,V enforced

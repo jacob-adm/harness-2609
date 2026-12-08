@@ -1,0 +1,25 @@
+sequenceDiagram
+    actor P as Person
+    participant E as Editor
+    participant H as h2609 --acp
+    participant M as Model
+    E->>H: initialize
+    H-->>E: protocol version, capabilities
+    E->>H: session/new with the project directory
+    H-->>E: session id, with its own log
+    P->>E: writes a prompt
+    E->>H: session/prompt
+    loop until the model gives a final answer
+        H->>M: conversation
+        M-->>H: text or tool calls
+        H-)E: session/update with text or the tool call
+        opt the policy has to ask
+            H->>E: session/request_permission with the command or the diff
+            E->>P: shows the question
+            P-->>E: answers
+            E-->>H: the chosen option, or no answer, which is a no
+        end
+        H-)E: session/update with the result
+    end
+    H-->>E: stop reason
+    Note over E,H: session/cancel ends the run before the next model call

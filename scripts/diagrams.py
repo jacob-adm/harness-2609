@@ -25,12 +25,26 @@ CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacO
 MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs"
 CONFIG = {
     "startOnLoad": False,
-    "theme": "default",
+    "theme": "base",
+    "themeVariables": {
+        "primaryColor": "#e6f2f4", "primaryBorderColor": "#0F6378", "primaryTextColor": "#1f2328",
+        "lineColor": "#59636e", "textColor": "#1f2328", "clusterBkg": "#f6f8fa", "clusterBorder": "#d1d9e0",
+        "edgeLabelBackground": "#ffffff", "noteBkgColor": "#f6f8fa", "noteBorderColor": "#d1d9e0",
+        "labelBoxBkgColor": "#e6f2f4", "sequenceNumberColor": "#ffffff", "signalColor": "#59636e", "activationBkgColor": "#e6f2f4",
+    },
     "securityLevel": "strict",
     "htmlLabels": False,
-    "flowchart": {"htmlLabels": False},
+    "flowchart": {"htmlLabels": False, "wrappingWidth": 420, "subGraphTitleMargin": {"top": 4, "bottom": 14}},
     "fontFamily": "ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif",
 }
+
+# What the colours mean; docs/diagrams.md explains them to the reader.
+CLASSES = """
+    classDef enforced stroke:#0F6378,stroke-width:3px
+    classDef good fill:#dafbe1,stroke:#1a7f37
+    classDef stop fill:#ffebe9,stroke:#cf222e
+    classDef open fill:#fff8c5,stroke:#9a6700,stroke-dasharray:5 4
+"""
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"></head><body>
 <pre id="out">PENDING</pre>
@@ -73,7 +87,8 @@ def with_background(svg):
 def main():
     names = sys.argv[1:] or sorted(p.stem for p in DIAGRAMS.glob("*.mmd"))
     for name in names:
-        svg = render((DIAGRAMS / f"{name}.mmd").read_text())
+        source = (DIAGRAMS / f"{name}.mmd").read_text()
+        svg = render(source + CLASSES if source.startswith("flowchart") else source)
         (DIAGRAMS / f"{name}.svg").write_text(svg)
         print(f"docs/diagrams/{name}.svg")
 

@@ -1,0 +1,27 @@
+flowchart LR
+    subgraph IN["Shell commands and the finish check"]
+        C["Command<br/>short list of environment variables"]
+    end
+    subgraph FT["File tools"]
+        T["Path check<br/>in the harness"]
+    end
+    subgraph MC["MCP servers"]
+        X["Started by the harness<br/>with its environment"]
+    end
+    W[("Work tree and a<br/>temporary directory")]
+    O[("Other files")]
+    K[("Credential paths, kept answers,<br/>proposed facts, logs")]
+    N(("Network"))
+    C -- "read, write" --> W
+    C -- "read only" --> O
+    C -. "refused" .-x K
+    C -. "only if a rule grants it" .-> N
+    T -- "read, write" --> W
+    T -- "read only" --> O
+    T -. "refused" .-x K
+    X -- "not confined" --> O
+    X -- "not confined" --> K
+    X -- "not confined" --> N
+    class C,T enforced
+    class X open
+    class K stop

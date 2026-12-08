@@ -7,9 +7,13 @@ import sys
 import tempfile
 import tomllib
 import unittest
+import zipfile
 
 from h2609 import __version__
+from h2609.compaction import DEFAULT_BUFFER
+from h2609.deferred import THRESHOLD
 from h2609.models import load_models
+from h2609.policies import CostCap, MalformedCap, RepeatCap, TimeCap, TurnCap
 from h2609.policy import DEFAULT_POLICY, FLAGS, TEXT, load_rules
 from h2609.skills import discover, release, trust
 
@@ -110,9 +114,38 @@ class Documents(unittest.TestCase):
 
     def test_the_pictures_show_no_path_of_the_machine_they_were_made_on(self):
         pictures = [*(ROOT / "docs").glob("screenshots/*.svg"), *(ROOT / "docs").glob("diagrams/*.svg")]
-        self.assertEqual(len(pictures), 3)
+        self.assertEqual(len(pictures), 2 + len(list((ROOT / "docs" / "diagrams").glob("*.mmd"))))
         for picture in pictures:
             self.assertNotRegex(picture.read_text(encoding="utf-8"), r"/Users/|/private/|/tmp/|/var/folders")
+
+    def test_every_diagram_is_drawn_and_shown(self):
+        shown = (ROOT / "docs" / "diagrams.md").read_text(encoding="utf-8") + (ROOT / "README.md").read_text(encoding="utf-8")
+        sources = {p.stem for p in (ROOT / "docs" / "diagrams").glob("*.mmd")}
+        self.assertEqual(sources, {p.stem for p in (ROOT / "docs" / "diagrams").glob("*.svg")})
+        for name in sources:
+            self.assertIn(f"diagrams/{name}.svg)" if name != "run" else "diagrams/run.svg", shown)
+
+    def test_the_presentation_links_to_files_that_exist_and_shows_no_path_of_a_machine(self):
+        with zipfile.ZipFile(ROOT / "docs" / "harness-2609.pptx") as deck:
+            text = "\n".join(deck.read(n).decode("utf-8") for n in deck.namelist() if n.endswith((".xml", ".rels")))
+        self.assertNotRegex(text, r"/Users/|/private/|/var/folders")
+        links = set(re.findall(r"harness-2609/blob/main/([\w./-]+)", text))
+        named = set(re.findall(r"\b(?:docs|h2609|tests)/[\w-]+\.(?:md|py)\b", text))
+        self.assertTrue(links and named)
+        for path in links | named:
+            self.assertTrue((ROOT / path).is_file(), path)
+
+    def test_the_numbers_in_the_diagrams_are_those_of_the_code(self):
+        def told(name):   # the source and the drawing
+            svg = re.sub(r"<[^>]+>", " ", (ROOT / "docs" / "diagrams" / f"{name}.svg").read_text(encoding="utf-8"))
+            return (ROOT / "docs" / "diagrams" / f"{name}.mmd").read_text(encoding="utf-8"), " ".join(svg.split())
+        numbers = {"endings": (f"{TurnCap().max_turns} turns", f"{CostCap().max_cost:.2f} US dollars", f"{TimeCap().max_seconds:,.0f} seconds",
+                               f"{MalformedCap().limit} faulty answers", f"{RepeatCap().limit} turns with the same calls"),
+                   "compaction": (f"{DEFAULT_BUFFER:,} tokens",), "extensions": (f"More than {THRESHOLD}",)}
+        for name, phrases in numbers.items():
+            for text in told(name):
+                for phrase in phrases:
+                    self.assertIn(phrase, text)
 
 
 if __name__ == "__main__":

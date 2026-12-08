@@ -167,6 +167,13 @@ Using it:
 - [For coding agents](https://github.com/jacob-adm/harness-2609/blob/main/docs/AGENTS.md): how an
   agent or a script runs the harness unattended and reads the result.
 
+How it works:
+
+- [Diagrams](https://github.com/jacob-adm/harness-2609/blob/main/docs/diagrams.md): the loop,
+  permissions, sandbox, compaction, endings, extensions, an editor session and one task step by step.
+- [Presentation](https://github.com/jacob-adm/harness-2609/blob/main/docs/harness-2609.pptx): the
+  paper, the harness, the evidence and the limits in 15 slides, as a PowerPoint file.
+
 The paper:
 
 - [Requirements](https://github.com/jacob-adm/harness-2609/blob/main/docs/requirements.md): one
