@@ -183,6 +183,12 @@ not mistaken for a command. A command the harness cannot read, such as a here-do
 is asked about in default mode and refused in the other two. Your own rules that deny are applied to it
 roughly, word by word, so one can also refuse a command that only contains the text.
 
+A rule can only allow a plain line: words, quoted text, `$NAME`, comments, the separators `;`, `&&`, `||`, `|` and
+line breaks, and redirections that write no file. A line with anything else, such as `$(...)`, `( )`, `if` or
+`> file`, is asked about in default mode, whatever the rules say, and refused in plan mode. The shell's language has
+too many corners to be sure what such a line runs. For the same reason the floor rules find the usual spellings of a command in
+bypass mode, not every one.
+
 A rule that allows a command does not cover one with a word that the shell may turn into an option, such as
 `*`, `$X` or `{a,b}`: with a file named `-delete`, `find *` deletes. Write `./*` instead, or put
 `expansions = true` in a rule for a program whose options are all harmless.

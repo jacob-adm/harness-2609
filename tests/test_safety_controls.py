@@ -3,6 +3,7 @@ import json
 import os
 import pathlib
 import plistlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,10 +41,35 @@ class Commands(unittest.TestCase):
 
     def test_req18_ordinary_read_only_commands_are_still_allowed(self):
         for command in ("ls *.py", "rg 'a|b' ./src/*.py", "find . -name '*.py'", "grep -n \"it's\" a # it's a note\nls",
-                        "echo $((1+2))", "git log --oneline | head -3", "cat a 2>/dev/null || true", "ls &> /dev/null",
-                        'echo "$(git status)"', "find . \\( -name a -o -name b \\)", "python3 -m unittest 2>&1 | tail -5"):
+                        "ls \\\n  -la", "cd . && ls", "ls &&\n  # note\n  cat a", "git log --oneline | head -3", "cat a 2>/dev/null || true", "ls &> /dev/null",
+                        'grep "$HOME/x" a; echo "cost: \\$5"', "find . \\( -name a -o -name b \\)", "python3 -m unittest 2>&1 | tail -5"):
             with self.subTest(command):
                 self.assertEqual(self.effect(command), "allow")
+
+    def test_req18_a_rule_allows_only_plain_lines(self):
+        for line in ('echo "$\\\n(touch x)"', "find d &\\\n>/dev/null cat -delete", "CI=(ls)ls touch x", "CI=(ls)# touch x",
+                     "CI=(ls; fi) echo x \\\n touch x", "CI=(ls; ls) echo '\ntouch x\n'", "[[ ls -eq 'a[$(touch x)]' ]]",
+                     "for ls in 'a[$(touch x)]'; do ls $((ls)); done", "for ls in a; do ls ${!ls}; done", "echo $((PATH=5)); ls",
+                     "echo $((HOME=5)); git status", "echo &>>/dev/null touch x", "echo hi >&\u0663", "cd sub/link/.. && git status",
+                     'echo "$(ls)"', "echo `ls`", "ls & ls", "(ls)", "{ ls; }", "! ls", "time ls", "ls ${HOME}", "ls |", "ls ;; ls", "ls\rls",
+                     "ls 'a\nb'", "ls a\\\nb", "ls < a", "ls 2>&3"):
+            with self.subTest(line):
+                self.assertEqual(self.effect(line), "ask")
+                self.assertEqual(self.effect(line, "plan"), "deny")
+
+    def test_req18_every_kind_of_line_outside_the_plain_form_is_left_to_the_person(self):
+        everything = (Rule(id="all", tool="bash", effect="allow", read_only=True, expansions=True, network=True,
+                           command=re.compile("")),)
+        policy = Policy(everything, workdir="/w")
+        self.assertEqual(policy.decide("bash", {"command": "a; b"}).effect, "allow")
+        self.assertTrue(policy.network_allowed("a; b"))
+        for line in ("a $(b)", "a & b", "(a)", "if a; then b; fi", "a $((1))", "a ${b}", "a > f"):
+            with self.subTest(line):
+                self.assertEqual(policy.decide("bash", {"command": line}).rule, "not-plain")
+                self.assertFalse(policy.network_allowed(line))
+        answered = Policy(everything, workdir="/w", ask=lambda *_: "always")
+        self.assertTrue(answered.check("bash", {"command": "a $(b)"}).allowed)
+        self.assertEqual(answered.decide("bash", {"command": "a $(b)"}).effect, "allow")
 
     def test_req23_the_floor_holds_for_other_spellings_of_a_command(self):
         for command in ("bash -lc 'reboot'", "sh -ec 'reboot'", "bash -c -x reboot", "bash -o pipefail -c reboot",
@@ -51,15 +77,18 @@ class Commands(unittest.TestCase):
                         "setsid reboot", "stdbuf -o0 reboot", "find . -exec reboot {} +", "find . -exec reboot \\;", "cat <(reboot)",
                         "> out reboot", "function f { reboot; }; f", "ls # don't\nreboot # don't", 'echo "$((reboot); true)"',
                         "{reboot,x}", "/sbin/reboo? x", "REBOOT", "/sbin/Reboot", "coproc reboot", "X=reboot; bash -c \"$X\"",
-                        "env -S 'reboot now'", 'echo "$(case a in a) reboot;; esac)"', "(( 1 # )); reboot", "timeout --unknown 5 reboot"):
+                        "env -S 'reboot now'", 'echo "$(case a in a) reboot;; esac)"', "(( 1 # )); reboot",
+                        "env 5=1 reboot", "env A.B=1 reboot", ">&-reboot", "A=(a b)x reboot", "echo x | xargs --replace reboot",
+                        "echo x | xargs --max-lines reboot", "X='1;reboot'; bash -c a=$X", "alias ls=reboot\nls",
+                        'echo "$\\\n(reboot)"', "echo &>>/dev/null reboot", "[[ ls -eq 'a[$(reboot)]' ]]", "timeout --unknown 5 reboot"):
             with self.subTest(command):
                 self.assertEqual(self.effect(command, "bypass"), "deny")
-        for command in ("timeout 5 ls", "bash -lc 'ls -la'", "env -u X ls", "nice -n 5 ls", "echo reboot # reboot"):
+        for command in ("timeout 5 ls", "bash -lc 'ls -la'", "env -u X ls", "nice -n 5 ls", "echo reboot # reboot", "ls | xargs -I{} cp {} d",
+                        "make &&\\\nls"):
             with self.subTest(command):
                 self.assertEqual(self.effect(command, "bypass"), "allow")
 
     def test_req19_a_rule_that_denies_sees_past_wrappers_in_a_line_that_cannot_be_read(self):
-        import re
         policy = Policy((Rule(id="r", tool="bash", command=re.compile("^git commit")),), workdir="/w")
         for start in ("", "GIT_EDITOR=true ", "if true; then ", "time ", "env A=1 "):
             self.assertEqual(policy.decide("bash", {"command": f"{start}git commit -F - <<EOF\nx\nEOF"}).rule, "r", start)
@@ -70,7 +99,6 @@ class Commands(unittest.TestCase):
         self.assertEqual(shellsplit.split("a # b\nc"), [["a"], ["c"]])
 
     def test_req20_an_address_rule_covers_every_address_in_the_command(self):
-        import re
         allow = Rule(id="ok", tool="bash", effect="allow", network=True, url=re.compile(r"^https://ok\.example/"))
         deny = Rule(id="bad", tool="bash", url=re.compile(r"^https://bad\.example/"))
         policy = Policy((allow, deny), workdir="/w")

@@ -290,8 +290,9 @@ class PolicyFile(unittest.TestCase):
             p = Policy(RULES, sandboxed=True, workdir=work)
             recorded = (   # as Claude Haiku 5.5 wrote them
                 f"cd {work} && PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q 2>&1 | tail -60",
-                f"cd {work} && python3 -m pytest -q 2>&1 || python3 -m unittest -v test_shop 2>&1",
-                f"cd {work} && ls -la && (cat package.json 2>/dev/null; cat Makefile 2>/dev/null | head -50)")
+                f"cd {work} && python3 -m pytest -q 2>&1 || python3 -m unittest -v test_shop 2>&1")
+            self.assertEqual(bash(p, f"cd {work} && ls -la && (cat package.json 2>/dev/null; cat Makefile 2>/dev/null | head -50)").rule,
+                             "not-plain")   # also recorded; parentheses are left to the person
             for line in (*recorded, "cd . && pytest", "ls >/dev/null 2>&1", "pytest &>/dev/null", "ls 2> /dev/null; pwd"):
                 with self.subTest(line=line):
                     self.assertEqual(bash(p, line).effect, "allow")

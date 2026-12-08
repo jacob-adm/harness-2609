@@ -227,19 +227,25 @@ Limits of the policy rows, which the tests do not hide:
 - REQ-34: the reader handles quoting, comments, separators, pipes, subshells, command and process
   substitution, `find -exec`, `sh -c` and a fixed list of wrappers (`PREFIXES` in `h2609/shellsplit.py`). A
   program outside that list that runs another one is not read through. A here-document, `eval`, `source`,
-  `function`, `((`, an option of a wrapper that the reader does not know and a command word computed at run
-  time are reported as unreadable: asked about in default mode, refused in plan and bypass
-  mode. So is text in `$'...'` or `$"..."`. In bypass mode this refuses some harmless commands.
+  `function`, `alias`, `((`, a list in an assignment, an option of a wrapper that the reader does not know and
+  a command word computed at run time are reported as unreadable: asked about in default mode, refused in plan and bypass
+  mode. So is text in `$'...'` or `$"..."`. In bypass mode this refuses some harmless commands: `case`,
+  `[[ $x == y ]]`, `arr=(a b)`, `"${x:-a b}"`, `bash -c "echo $HOME"` and `source .venv/bin/activate` among them.
   A variable assignment (`PATH=. ls`) is judged like a command of its own; the built-in rules allow
   only a few that change what a program prints or caches. Redirections that write no file (`2>&1`,
   `> /dev/null`) are dropped before rules are matched, and `cd` to the work tree itself is not judged.
+- REQ-18, REQ-34: the reader does not know the whole language of the shell. A review found lines in which the
+  shell runs a command that the reader does not see. So rules allow only plain lines (`plain` in `h2609/shellsplit.py`), and
+  only those get the network; an answer for the session covers any line. For the plain form, what a shell ran was compared with what the
+  reader returned ([testing](testing.md)). Rules that deny, the floor among them, are applied to every line as
+  far as the reader understands it. They can be evaded, for example with `echo sudo | xargs env`.
 - REQ-18: in plan mode the sandbox makes the work tree read-only, so a command the rules wrongly
   allow cannot change it. With `--no-sandbox` plan mode relies on the rules alone. A finish check
   (REQ-32) in plan mode cannot write to the work tree either. An allow
   rule without `expansions = true` does not cover words that the shell may turn into an option, which also
   leaves out harmless ones such as `git show $(git rev-parse HEAD)` and `rg x *.py`.
 - REQ-18: the `git` commands that are allowed as read-only run programs that the repository's own
-  `.git/config` names, for example as `diff.external`. A clone does not bring such a file. Whoever can write
+  `.git/config` names, for example as `diff.external`. A clone does not bring a `.git/config` of its own. Whoever can write
   it can have a program run without a question, inside the sandbox if there is one. `git -C` is asked about.
 - REQ-19: an answer for the session covers the exact command line as a whole and not its parts, the same
   tool on the same file, or every call of an MCP tool, whatever its arguments.
@@ -288,6 +294,9 @@ Limits of the sandbox and log rows:
 - On Linux, sockets in the file system are closed to a command without the network by covering those that
   exist when it starts. One that a service opens while the command runs, that belongs to another network
   namespace, that was bound by a relative path or that was renamed afterwards, is not covered.
+- macOS: programs that open a pseudo-terminal, `ps`, and `mktemp` without a template fail in the sandbox.
+- A URL rule allows any program that has a matching address among its words. It does not see an address without a scheme,
+  or one joined to a short option (`-xhttp://...`). Use a `command` rule for one program.
 - The network is granted to a whole `bash` call or not at all. Once granted, the command can reach
   any host: there is no filtering by host.
 - The file tools run in the harness process. They are held to the same limits by a check on the

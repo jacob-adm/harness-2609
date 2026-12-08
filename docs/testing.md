@@ -24,6 +24,23 @@ tests cannot be skipped unnoticed. Ubuntu 24.04 stops ordinary users from creati
 workflow lifts that with `sysctl kernel.apparmor_restrict_unprivileged_userns=0`. Without it
 Bubblewrap does not start on that system.
 
+## Plain command lines
+
+Rules allow only plain command lines (REQ-18). `docs/evidence/compare_plain_lines.py` generates lines from pieces of shell
+language, keeps those that the harness takes for plain, and runs each in a real shell with stand-ins that record
+their arguments. Each command that ran must be one that the reader returned, and no file may appear.
+
+| Shell | Plain lines run | Hidden commands or files |
+|---|---|---|
+| macOS `/bin/bash` (3.2) | 15,000 | 0 |
+| macOS `/bin/sh` | 15,000 | 0 |
+| Debian bash 5.2 | 15,000 | 0 |
+| Debian `/bin/sh` (dash) | 15,000 | 0 |
+
+About 8,800 lines in each set ran a stand-in. Where a word holds a wildcard, a variable or `~`, only the name of the command is
+compared. As a check on the comparison, 8,000 lines that the full reader accepts were run the same way; 618 ran something else than the
+reader returned or wrote a file, which such lines may do. Random lines do not show that no other line exists.
+
 ## Injected faults
 
 The provider faults come from a local server in front of the real command line

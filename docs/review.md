@@ -147,8 +147,8 @@ from the agent's recorded runs, and its scripts were run again on the fixed code
 
 | Severity | Finding | What changed |
 |---|---|---|
-| High | Comments with an apostrophe, `$((`, `function` and quoted separators hid a command from the reader. It ran as "read-only", without a question. | The reader was rewritten. It reads a line from left to right as the shell does and reports what it cannot read. |
-| High | In bypass mode `bash -lc`, options of wrappers, `<(...)`, a leading redirection and other forms got past the floor rule for `sudo`. | They are read, or the line is refused as unreadable. |
+| High | Comments with an apostrophe, `$((`, `function` and quoted separators hid a command from the reader. It ran as "read-only", without a question. | The reader was rewritten. The fifth pass showed that this was not enough. |
+| High | In bypass mode `bash -lc`, options of wrappers, `<(...)`, a leading redirection and other forms got past the floor rule for `sudo`. | These forms are read, or the line is refused as unreadable. The fifth pass found others. |
 | High | macOS: the file tools read credential files when the path was in another letter case or began with `/System/Volumes/Data`. | Paths are brought to one form before they are compared. |
 | High | An argument named `_tool` made an allowed MCP tool call another tool of the same server. | It is an argument like any other. |
 | High | Linux: a command could leave a `bwrap` in the work tree's virtual environment. If that was on `PATH`, the next command ran without a sandbox. | `bwrap` is looked up once, at the start, and not taken from the work tree. |
@@ -169,10 +169,28 @@ After the fixes, 29 changes were made one at a time to undo parts of them. A tes
 made stricter for three of the others. The fourth removed one of two rules that each stop an application from
 being opened; a test fails when both are removed.
 
+## Fifth pass
+
+A seventh reviewer worked on commit `b9ceb70`. Its task was the rewritten reader and the changes to paths and the
+sandbox. It generated about 290,000 command lines and compared what real shells ran with what the reader returned.
+Its verdict was that the project was not ready for release.
+
+| Severity | Finding | What changed |
+|---|---|---|
+| High | A line continued inside a sign, a list in an assignment, `[[ ]]`, `for` and arithmetic could each hide a command. It ran as "read-only", without a question. | Rules allow only plain lines, which have none of these. Everything else is left to the person. |
+| High | With `dash` and `--no-sandbox`, words after `&>>` were a command of their own. | Such a line is unreadable. |
+| Medium | `cd` through a link and `..` was taken for the work tree. | A path with `..` is not. |
+| Medium | In bypass mode `env 5=1 sudo`, `>&-sudo`, `xargs --replace sudo` and other forms got past the floor rule. | The forms found are refused, except `xargs env`. That others remain is stated (REQ-34). |
+| Medium | `xargs -I{} cp {} d` and other common lines were refused in bypass mode. | That one is read. The others are listed (REQ-34). |
+| Medium | A URL rule misses some addresses. | Stated. |
+| Low | `>&` with a digit of another script wrote a file. | Only 0 to 9 count. |
+| Low | macOS: pseudo-terminals, `ps` and plain `mktemp` do not work in the sandbox. | Stated. |
+
+The lines it reported were run again on that commit before the fixes, and afterwards on the fixed code.
+
 ## What has not been reviewed
 
-- **No reviewer has seen the changes made after the fourth pass and the test of the safety controls.** The
-  part that reads command lines was rewritten. Each pass so far found faults in the changes made after the
+- **No reviewer has seen the changes made after the fifth pass**, the plain form among them. Each pass so far found faults in the changes made after the
   one before it.
 - No person has tested the safety controls. The agents that did used harmless data on one Mac and in
   Linux containers. They did not test the Keychain, the clipboard, Apple events, a file changed between the

@@ -9,7 +9,15 @@ from __future__ import annotations
 
 import re
 
-OPERATOR = re.compile(r"&>>|<<<|<<-|&>|>>|>&|>\||<>|<&|<<|>|<|;;&|;;|;&|\|\||\|&|&&|[;|&()\n]")
+OPERATOR = re.compile(r"[<>]&-|&>>|<<<|<<-|&>|>>|>&|>\||<>|<&|<<|>|<|;;&|;;|;&|\|\||\|&|&&|[;|&()\n]")
+# A line may run without a question only if it is made of these parts alone (see plain).
+_CONTROL = r"\x00-\x08\x0a-\x1f\x7f"
+_PART = (r"[A-Za-z0-9_@%+=:,./~^*?\[\]{}!-]|'[^'" + _CONTROL + r"""]*'|"(?:[^"\\$`""" + _CONTROL + r"""]|\\[^\n]|\$[A-Za-z_]\w*|\$(?="))*\""""
+         r"|\\[!-/:-@\[-`{-~ ]|\$[A-Za-z_]\w*")
+PLAIN_WORD = re.compile(f"(?:{_PART})(?:#|{_PART})*", re.ASCII)
+PLAIN_REDIRECTION = re.compile(r"(?:(?:[12]?>>?|&>)[ \t]*/dev/null|2>&1|1?>&2)(?=[\s;|&]|\Z)", re.ASCII)
+PLAIN_SEPARATOR = re.compile(r"&&|\|\||[;|\n]")
+CONTINUED = re.compile(r"\$\\\n|[&|<>(;0-9]\\\n(?:\\\n)*[&|<>(;]")   # a line continued inside a sign
 REDIRECTIONS = {"&>>", "<<<", "&>", ">>", ">&", ">|", "<>", "<&", ">", "<"}
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=")
 ARITHMETIC = re.compile(r"\$\(\([\w\s+\-*/%<>=!&|^~?:,]*\)\)")
@@ -28,8 +36,8 @@ PREFIXES = {
     "builtin": ("", "", set(), set()),
     "timeout": ("sk", "fpv", {"signal", "kill-after"}, {"foreground", "preserve-status", "verbose"}),
     "gtimeout": ("sk", "fpv", {"signal", "kill-after"}, {"foreground", "preserve-status", "verbose"}),
-    "xargs": ("IJnPLdsEaRS", "0rtpxo", {"max-args", "max-procs", "max-lines", "replace", "delimiter", "arg-file", "max-chars"},
-              {"null", "no-run-if-empty", "verbose", "interactive", "exit", "open-tty"}),
+    "xargs": ("IJnPLdsEaRS", "0rtpxo", {"max-args", "max-procs", "delimiter", "arg-file", "max-chars"},
+              {"null", "max-lines", "replace", "no-run-if-empty", "verbose", "interactive", "exit", "open-tty"}),
     "time": ("of", "palhv", {"output", "format"}, {"portability", "append", "verbose"}),
     "setsid": ("", "cfw", set(), {"ctty", "fork", "wait"}),
     "stdbuf": ("ioe", "", {"input", "output", "error"}, set()),
@@ -64,12 +72,46 @@ def text_of(words) -> str:
     return " ".join(re.sub(r"\s", INNER_SPACE, w) for w in words)
 
 
+def plain(line: str) -> bool:
+    """Whether a line is made only of plain words, quoted text, $NAME, ; && || | and line breaks, comments, and
+    redirections that write no file.
+
+    ``split`` reads much more of the shell's language, to find what a rule refuses. It cannot be relied on to
+    find everything: the language has too many corners. So a rule can only allow a line that has none.
+    """
+    at, begins, spaced, open_ended = 0, True, True, False
+    while at < len(line):
+        if line[at] in " \t":
+            at, spaced = at + 1, True
+        elif spaced and line.startswith("\\\n", at):   # between two words; inside one it is not plain
+            at += 2
+        elif line[at] == "#" and (spaced or begins):
+            end = line.find("\n", at)
+            at = len(line) if end < 0 else end
+        elif sign := PLAIN_SEPARATOR.match(line, at):
+            if begins and sign.group() != "\n":
+                return False
+            open_ended = sign.group() in ("&&", "||", "|") or open_ended and begins
+            at, begins, spaced = sign.end(), True, True
+        elif not begins and spaced and (sign := PLAIN_REDIRECTION.match(line, at)):
+            at, spaced = sign.end(), False
+        elif (begins or spaced) and (word := PLAIN_WORD.match(line, at)):
+            if begins and word.group() in KEYWORDS | {"function", "coproc", "time"}:
+                return False
+            at, begins, spaced, open_ended = word.end(), False, False, False
+        else:
+            return False
+    return not open_ended
+
+
 class _Reader:
     """Reads one command text from left to right, as the shell does."""
 
     def __init__(self, text: str, depth: int):
         if depth > 8:
             raise Unparseable("nesting too deep")
+        if CONTINUED.search(text):
+            raise Unparseable("a line continued inside a sign")
         self.text, self.depth, self.at, self.inner = text, depth, 0, []
 
     def commands(self, closing: bool = False) -> list[list[str]]:
@@ -95,6 +137,11 @@ class _Reader:
                 if text.startswith("((", self.at):
                     raise Unparseable("(( is read in more than one way")
                 self.at += len(sign)
+                if sign in (">&-", "<&-"):   # complete without a file
+                    words += [_operator(sign[:2]), Word("-")]
+                    continue
+                if sign == "(" and words and ASSIGNMENT.fullmatch(words[-1]) and text[self.at - 2] == "=":
+                    raise Unparseable("a list in an assignment")
                 if sign in REDIRECTIONS:
                     words.append(_operator(sign))
                     continue
@@ -110,7 +157,7 @@ class _Reader:
             if word == "=~" and word.bare:
                 raise Unparseable("a regular expression in [[ ]] has its own quoting")
             # A number is part of the redirection after it only when nothing is between them.
-            if word.isdigit() and word.bare and text.startswith(("<", ">"), self.at) \
+            if re.fullmatch("[0-9]+", word) and word.bare and text.startswith(("<", ">"), self.at) \
                     and not text.startswith(("<(", ">("), self.at):
                 word.operator = True
             words.append(word)
@@ -188,6 +235,10 @@ class _Reader:
                     continue
                 if value or text.startswith(("${", "$["), self.at):
                     raise Unparseable("an expansion this reader does not know")
+            if not quote and text.startswith("{}", self.at):   # the shell leaves it as it is
+                out.append("{}")
+                self.at += 2
+                continue
             if not quote and c in "*?[{":
                 computed = True
                 leading |= not "".join(out)
@@ -213,7 +264,7 @@ def _simple(words: list[Word], depth: int) -> list[list[str]]:
     plain, moved, i = [], [], 0
     while i < len(words):
         start = i
-        if words[i].operator and words[i].isdigit():
+        if words[i].operator and re.fullmatch("[0-9]+", words[i]):
             i += 1
         if not words[i].operator:
             plain.append(words[i])
@@ -223,9 +274,9 @@ def _simple(words: list[Word], depth: int) -> list[list[str]]:
             raise Unparseable("a redirection without a file")
         sign, target = words[i], words[i + 1]
         i += 2
-        if sign == "&>" and i < len(words):
-            raise Unparseable("words after &>, which some shells read as a new command")
-        if not (sign in (">", ">>", "&>", "&>>") and target == "/dev/null" or sign == ">&" and re.fullmatch(r"\d", target)):
+        if sign in ("&>", "&>>") and i < len(words):
+            raise Unparseable("words after &> or &>>, which some shells read as a new command")
+        if not (sign in (">", ">>", "&>", "&>>") and target == "/dev/null" or sign == ">&" and re.fullmatch("[0-9]", target)):
             moved += words[start:i]
     return _unwrap(plain, moved, depth)
 
@@ -242,6 +293,8 @@ def split(command: str, _depth: int = 0) -> list[list[str]]:
 
 
 def _unwrap(words: list[Word], moved: list[Word], depth: int) -> list[list[str]]:
+    if words and words[0] == "[[" and any("[" in w and ("$(" in w or "`" in w) for w in words[1:]):
+        raise Unparseable("[[ ]] can run what is in a quoted index")
     assigned = []
     while words and (words[0] in KEYWORDS and words[0].bare or ASSIGNMENT.match(words[0]) and words[0].name_bare):
         if not (words[0] in KEYWORDS and words[0].bare):
@@ -255,13 +308,13 @@ def _unwrap(words: list[Word], moved: list[Word], depth: int) -> list[list[str]]
         raise Unparseable("the command word is computed at run time")
     if head in REFUSED:
         raise Unparseable(f"{head} runs text this reader cannot see")
-    if head in ("function", "coproc"):
+    if head in ("function", "coproc", "alias"):
         raise Unparseable(f"{head} gives a name to commands")
     found.append(words + moved)
     if head in SHELLS:
         text = _shell_text(words[1:])
         if text is not None:
-            if text.computed and not text.bare and ("$" in text or PLACEHOLDER in text):
+            if text.computed and ("$" in text or PLACEHOLDER in text):
                 raise Unparseable("the text of shell -c is computed at run time")
             found += split(text, depth + 1)
     elif head in PREFIXES:
@@ -304,7 +357,7 @@ def _after_options(head: str, words: list[Word]) -> list[Word]:
     """The command that a program such as ``env`` or ``timeout`` runs."""
     valued, flags, long_valued, long_flags = PREFIXES[head]
     i = 0
-    while i < len(words) and (words[i].startswith("-") or head in ("env", "sudo") and ASSIGNMENT.match(words[i])):
+    while i < len(words) and (words[i].startswith("-") or head in ("env", "sudo") and "=" in words[i]):
         word = words[i]
         i += 1
         if word == "--":
@@ -326,7 +379,7 @@ def _after_options(head: str, words: list[Word]) -> list[Word]:
                 break
             if letter not in flags:
                 raise Unparseable(f"an option of {head} this reader does not know: {word}")
-    while head == "env" and i < len(words) and ASSIGNMENT.match(words[i]):
+    while head == "env" and i < len(words) and "=" in words[i]:
         i += 1
     if head in ("timeout", "gtimeout"):   # the time comes first
         i += 1

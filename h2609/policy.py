@@ -268,15 +268,16 @@ class Policy:
     def _changes_nothing(self, unit: Unit) -> bool:
         """Whether a command is ``cd`` to the work tree, where every command starts anyway."""
         return (unit.words is not None and len(unit.words) == 2 and unit.words[0] == "cd"
+                and ".." not in unit.words[1].split("/")   # the shell and the file system read it differently behind a link
                 and (self._workdir / unit.words[1]).resolve() == self._workdir.resolve())
 
     def network_allowed(self, command: str) -> bool:
         """Whether a bash command may use the network: every simple command in it must match
-        a rule that grants the network. An unreadable command never gets it."""
+        a rule that grants the network. A line that is not plain never gets it."""
         units, unreadable = units_for("bash", {"command": command}, self._workdir)
         grants = [r for r in (*self._session, *self._rules) if r.network]
         commands = [u for u in units[1:] if not self._changes_nothing(u)]
-        return bool(commands) and not unreadable and all(
+        return bool(commands) and not unreadable and shellsplit.plain(command) and all(
             any(r.matches("bash", unit) for r in grants) for unit in commands)
 
     def decide(self, tool: str, args: dict) -> Decision:
@@ -313,6 +314,10 @@ class Policy:
                     if effect == "ask" and self._mode == "plan":
                         return Decision("deny", "plan-mode", "plan mode runs only what a read-only rule allows")
                     return verdict
+        if tool == "bash" and line is None and not shellsplit.plain(units[0].raw):
+            if self._mode == "plan":
+                return Decision("deny", "plan-mode", "plan mode runs only plain command lines")
+            return Decision("ask", "not-plain", "rules allow only plain command lines")
         if not verdicts:
             return Decision("allow", "empty-command")
         return Decision("allow", ", ".join(dict.fromkeys(v.rule for v in verdicts)),
