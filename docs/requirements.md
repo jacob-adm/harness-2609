@@ -224,8 +224,10 @@ Limits of the policy rows, which the tests do not hide:
 - Rules judge the text of a command and the path of a file. A program started through an
   interpreter (`python3 -c ...`, a script the model wrote) is not inspected. The rules are not a
   security boundary. The sandbox of REQ-20 is meant to be one; with `--no-sandbox` there is none.
-- REQ-34: the reader handles quoting, separators, pipes, subshells, command substitution and a
-  fixed list of wrappers. A here-document, `eval`, `source` and a command word computed at run
+- REQ-34: the reader handles quoting, comments, separators, pipes, subshells, command and process
+  substitution, `find -exec`, `sh -c` and a fixed list of wrappers (`PREFIXES` in `h2609/shellsplit.py`). A
+  program outside that list that runs another one is not read through. A here-document, `eval`, `source`,
+  `function`, `((`, an option of a wrapper that the reader does not know and a command word computed at run
   time are reported as unreadable: asked about in default mode, refused in plan and bypass
   mode. So is text in `$'...'` or `$"..."`. In bypass mode this refuses some harmless commands.
   A variable assignment (`PATH=. ls`) is judged like a command of its own; the built-in rules allow
@@ -233,9 +235,12 @@ Limits of the policy rows, which the tests do not hide:
   `> /dev/null`) are dropped before rules are matched, and `cd` to the work tree itself is not judged.
 - REQ-18: in plan mode the sandbox makes the work tree read-only, so a command the rules wrongly
   allow cannot change it. With `--no-sandbox` plan mode relies on the rules alone. A finish check
-  (REQ-32) in plan mode cannot write to the work tree either. The rules for
-  `rg`, `file`, `find` and `git` refuse words the shell would expand, which also refuses harmless
-  ones such as `git show $(git rev-parse HEAD)`.
+  (REQ-32) in plan mode cannot write to the work tree either. An allow
+  rule without `expansions = true` does not cover words that the shell may turn into an option, which also
+  leaves out harmless ones such as `git show $(git rev-parse HEAD)` and `rg x *.py`.
+- REQ-18: the `git` commands that are allowed as read-only run programs that the repository's own
+  `.git/config` names, for example as `diff.external`. A clone does not bring such a file. Whoever can write
+  it can have a program run without a question, inside the sandbox if there is one. `git -C` is asked about.
 - REQ-19: an answer for the session covers the exact command line as a whole and not its parts, the same
   tool on the same file, or every call of an MCP tool, whatever its arguments.
   Such an answer goes before a rule that asks, and not before one that denies.
@@ -289,9 +294,10 @@ Limits of the sandbox and log rows:
   hold parts of files and anything secret a command names. A tool call that a model server cannot
   parse never becomes a call and is not in the log.
 - REQ-21: the log is written outside the directories a sandboxed command can write. An entry
-  that is changed, removed or reordered breaks the chain. Entries cut from the end leave a shorter
-  valid chain; the run prints its final hash so that can be noticed, and nothing stores that hash
-  for you. The log records the decision and the outcome of each call. The outcome says whether the
+  that is changed, removed or reordered breaks the chain. The chain has no
+  secret key. Entries cut from the end leave a shorter valid chain, and whoever can write the file can
+  change an entry and compute the later hashes again. In both cases the final hash is another one than the
+  run printed; `--verify-log` shows it, and nothing stores or compares it for you. The log records the decision and the outcome of each call. The outcome says whether the
   tool ran or raised; for a command the entry also carries its exit status. The output itself is
   not stored: the entry holds its length and SHA-256, so an output kept elsewhere can be matched
   to its entry.

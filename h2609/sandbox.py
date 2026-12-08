@@ -23,6 +23,8 @@ import threading
 import tomllib
 from dataclasses import dataclass
 
+from .policy import same_file_text
+
 LIMITS = tomllib.loads((pathlib.Path(__file__).parent / "sandbox_limits.toml").read_text(encoding="utf-8"))
 CREDENTIALS, ENVIRONMENT = tuple(LIMITS["credentials"]), frozenset(LIMITS["environment"])
 DEVICES = ("/dev/null", "/dev/tty", "/dev/stdout", "/dev/stderr", "/dev/dtracehelper")
@@ -142,7 +144,9 @@ class Sandbox:
 
     def check_read(self, path: pathlib.Path) -> None:
         resolved = pathlib.Path(path).resolve()
-        if self.enabled and any(_inside(resolved, c) for c in self.credentials):
+        if self.enabled and any(
+                _inside(pathlib.Path(same_file_text(str(resolved))), pathlib.Path(same_file_text(str(c))))
+                for c in self.credentials):
             raise PermissionError(f"sandbox: {resolved} is in a credential directory")
 
     # ---- commands: the operating system's sandbox ---------------------------------

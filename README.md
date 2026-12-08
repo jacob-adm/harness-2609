@@ -65,7 +65,8 @@ the skill, and files that cannot be read as text. A skill with a finding is quar
 h2609 --skills-release NAME
 ```
 
-A release ends when any file of the skill changes. The rules are data in
+A release ends when any file of the skill changes, except Finder's `.DS_Store` files and files in a linked
+directory outside the skill. The rules are data in
 [`h2609/skill_rules.toml`](h2609/skill_rules.toml). The scan finds known signs; it does not show
 that a skill is safe.
 
@@ -180,6 +181,10 @@ A `bash` command is split into its simple commands before rules are matched, so 
 not mistaken for a command. A command the harness cannot read, such as a here-document or `eval`,
 is asked about in default mode and refused in the other two. Your own rules that deny are applied to it
 roughly, word by word, so one can also refuse a command that only contains the text.
+
+A rule that allows a command does not cover one with a word that the shell may turn into an option, such as
+`*`, `$X` or `{a,b}`: with a file named `-delete`, `find *` deletes. Write `./*` instead, or put
+`expansions = true` in a rule for a program whose options are all harmless.
 
 - [Requirements](docs/requirements.md): one requirement and acceptance test per recommendation,
   with every deviation stated.

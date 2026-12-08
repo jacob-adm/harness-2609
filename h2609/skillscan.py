@@ -18,6 +18,7 @@ RULES = pathlib.Path(__file__).parent / "skill_rules.toml"
 MAX_BYTES = 1_000_000
 # Pictures and fonts are not text and not programs. Any other file that is not text is a finding.
 MEDIA = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"\x00\x01\x00\x00", b"OTTO", b"wOFF", b"wOF2")
+MEDIA_NAMES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ttf", ".otf", ".woff", ".woff2")
 FINDER = b"\x00\x00\x00\x01Bud1"   # macOS writes .DS_Store into any folder that is opened
 
 
@@ -148,7 +149,8 @@ def _scan(name: str, data: bytes, rules: tuple[ScanRule, ...]) -> list[Finding]:
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        if data.startswith(MEDIA) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
+        if name.lower().endswith(MEDIA_NAMES) and (   # a script can begin like a picture
+                data.startswith(MEDIA) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")):
             return []
         return [Finding("not-text", "a program, an archive or another file the scan cannot read", name)]
     found = []

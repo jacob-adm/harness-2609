@@ -129,15 +129,21 @@ class Server:
             self.process.stdout.close()
 
 
+def _caller(server: Server, tool: str):
+    """A function that calls this one tool, whatever names the model gives its arguments."""
+    return lambda **arguments: server.call(tool, arguments)
+
+
 def tools_of(server: Server) -> dict[str, Tool]:
     """A server's tools as harness tools. The server's own schema is passed to the model as it is."""
     out = {}
     for spec in server.list_tools():
         name = f"mcp__{_NAME.sub('_', server.name)}__{_NAME.sub('_', spec['name'])}"[:64]
+        if name in out:   # a rule or an answer for one would cover the other
+            raise McpError(f"two of its tools would both be named {name}")
         schema = spec.get("inputSchema") or {"type": "object", "properties": {}}
         out[name] = Tool(name, str(spec.get("description") or "")[:1000], {}, [],
-                         lambda _tool=spec["name"], **arguments: server.call(_tool, arguments),
-                         input_schema=schema)
+                         _caller(server, spec["name"]), input_schema=schema)
     return out
 
 
@@ -175,7 +181,10 @@ def connect(config: pathlib.Path, warn=lambda message: None) -> tuple[list[Serve
         server = None
         try:
             server = Server(name, entry["command"], entry.get("env"), entry.get("timeout", TIMEOUT))
-            tools.update(tools_of(server))
+            offered = tools_of(server)
+            if set(offered) & set(tools):
+                raise McpError(f"another server already has a tool named {sorted(set(offered) & set(tools))[0]}")
+            tools.update(offered)
             servers.append(server)
         except Exception as error:   # whatever one server sends, the others are still used
             warn(f"MCP server {name} was left out: {type(error).__name__}: {error}")

@@ -1,8 +1,8 @@
 """A per-run log of every tool call. Each entry carries the hash of the entry before it.
 
 A changed, removed or reordered entry breaks the chain from that point on. Entries cut
-from the end leave a valid, shorter chain: to detect that, keep the final hash the run
-prints somewhere the run cannot write.
+from the end leave a valid, shorter chain, and the hashes after a change can be computed
+again: to detect that, keep the final hash the run prints somewhere the run cannot write.
 """
 from __future__ import annotations
 
@@ -58,6 +58,8 @@ def verify(path: pathlib.Path) -> tuple[bool, str]:
     for number, line in enumerate(pathlib.Path(path).read_text(encoding="utf-8").splitlines(), 1):
         try:
             entry = json.loads(line)
+            if json.dumps(entry, sort_keys=True) != line:   # such as a name given twice, of which only one is checked
+                return False, f"line {number} is not written as this harness writes it"
             claimed = entry.pop("hash")
         except (ValueError, KeyError, AttributeError):
             return False, f"line {number} is not a log entry"
