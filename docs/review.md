@@ -289,9 +289,28 @@ The same reviewer checked the corrections on commit `e1e2472`. The changes to th
 plain Ubuntu and got in the way of a project's own environment, so the README now uses `pipx`. It also found that the file tools could
 read the facts proposed in other projects, which are now closed like the kept answers. The rest was wording.
 
+## The diagrams and the presentation
+
+A reviewer who had not made them compared the diagrams, the slides and the changes between `e1e2472` and `fc0feb1` with the code, the
+evidence and Section 16, on commit `611b981`. It ran the program with a scripted model on macOS. It reported 7 medium and 8 low findings.
+
+| Severity | Finding | What changed |
+|---|---|---|
+| Medium | The diagrams page and a slide said that an answer is for one command line or one file. For an MCP tool, an answer for the session covers every later call of it. | Said. |
+| Medium | A slide said that all 34 requirements come from the recommendations. Three come from the paper's pattern catalogue. | Corrected. |
+| Medium | The slide on deviations left out the one from Section 16.10, and its note described it wrongly. | Added and corrected. |
+| Medium | Slides said more than is true: that everything from outside waits for a person, and that commands do not get the API keys, without the known way to read them on macOS. | Corrected. |
+| Medium | The diagrams page did not say that `--no-sandbox` also ends the limit on where the file tools write. | Said. |
+| Medium | The slide with the live results named the model, the commit and the limits of the test only in its notes. | They are on the slide. |
+| Low | A final answer whose check failed did not end a row of faulty answers or of repeated calls, so a run could stop too early. | It does. |
+| Low | Branches and conditions missing in five diagrams and on several slides, such as a provider that fails, and the finish check that never gets the network. | Added. |
+
+Keynote also warned that the format of the presentation is invalid. The file named parts that did not exist and broke the schema in six places. It
+now passes Microsoft's Open XML validator. Keynote still did not show the chart with the live results, so a table replaced it.
+
 ## What has not been reviewed
 
-- No reviewer has seen the changes made after the second check of the documents, or the one for a rule below a directory that the user cannot enter. Each of the passes before found faults in the changes made
+- No reviewer has seen the corrections to the diagrams and the slides, or the change for a rule below a directory that the user cannot enter. Each of the passes before found faults in the changes made
   after the one before it.
 - No person has tested the safety controls. The agents that did used harmless data on one Mac and in
   Linux containers. They did not test the Keychain, the clipboard, Apple events, a file changed between the

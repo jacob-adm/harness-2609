@@ -19,6 +19,7 @@ flowchart LR
     T -- "read, write" --> W
     T -- "read only" --> O
     T -. "refused" .-x K
+    X -- "not confined" --> W
     X -- "not confined" --> O
     X -- "not confined" --> K
     X -- "not confined" --> N

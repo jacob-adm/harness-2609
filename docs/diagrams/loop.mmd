@@ -3,8 +3,9 @@ flowchart TD
     C -- yes --> X["stopped"]
     C -- no --> N["Compaction, if the window is nearly full"]
     N --> M["Model call"]
+    M -- "provider fails" --> Z["error"]
     M -- "context overflow" --> O["Compact, try once more"]
-    O -- "still too large" --> Z["error"]
+    O -- "still too large" --> Z
     O -- "fits" --> R
     M --> R{{"What came back?"}}
     R -- "refusal" --> Y["refused"]

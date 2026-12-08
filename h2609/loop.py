@@ -122,6 +122,7 @@ class Agent:
                         f"Your last message {fault}. Call a tool to go on with the task, or give your "
                         "final answer.")]})
                     continue
+                self.malformed_streak, self.repeat_streak, self._last_calls = 0, 0, ""   # a proper answer ends both rows
                 if self.finish_check is None:
                     return self._result("answered", response.text)
                 passed, output = self.finish_check()

@@ -8,7 +8,7 @@ flowchart TD
     R -- "default mode" --> L
     R -- "no" --> B{{"Mode?"}}
     B -- bypass --> A["Allowed"]
-    B -- plan --> P{{"A read-only rule allows<br/>every part of it?"}}
+    B -- plan --> P{{"A read-only rule allows every part,<br/>and a command line is plain?"}}
     P -- yes --> A
     P -- no --> D
     B -- default --> J{{"Each command in the line,<br/>or the file, is judged"}}

@@ -60,6 +60,17 @@ class Caps(Workdir):
         agent, _ = self.agent([bad(1), bad(2), call(3), bad(4), bad(5), answer()], [MalformedCap(3)])
         self.assertEqual(agent.run("task").status, "answered")
 
+    def test_req31_a_final_answer_whose_check_fails_resets_both_counts(self):
+        empty, done = (lambda: Response([])), (lambda: Response([text("done")]))
+        for replies, cap in (([empty(), empty(), done(), empty(), done()], MalformedCap(3)),
+                             ([call(1), call(2), done(), call(3), done()], RepeatCap(3))):
+            with self.subTest(cap=cap):
+                agent, _ = self.agent(replies, [cap])
+                checks = iter([(False, "it fails"), (True, "")])
+                agent.finish_check = lambda: next(checks)
+                result = agent.run("task")
+                self.assertEqual((result.status, result.reason, result.checked), ("answered", "", True))
+
     def test_req31_an_empty_or_cut_off_message_is_not_an_answer(self):
         for bad, reason in ((Response([]), "was empty"), (Response([text(" \n")]), "was empty"),
                             (Response([text("The answer is")], "max_tokens"), "was cut off")):
