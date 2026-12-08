@@ -1,4 +1,5 @@
-# The unpacked source package must pass its own test suite.
-recursive-include docs *.md *.py *.json
-recursive-include tests *.py *.json
-include CITATION.cff
+# The tests and the documents they check are in the source package, so the suite runs from it.
+graft tests
+graft docs
+global-exclude __pycache__ *.py[cod] .DS_Store
+include CONTRIBUTING.md SECURITY.md CITATION.cff

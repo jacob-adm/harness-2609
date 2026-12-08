@@ -1,0 +1,15 @@
+flowchart TD
+    T["Task, context files,<br/>skill names"] --> C{"caps: turns, cost,<br/>time, repeats"}
+    C -- reached --> X["stopped, exit 2"]
+    C -- "not reached" --> M["Model call<br/>compacted first if the window is nearly full"]
+    M -- "tool call" --> P{"policy: floor, rules,<br/>mode, kept answers"}
+    P -- "no rule" --> Q["question to the person"]
+    Q -- no --> L
+    P -- deny --> L
+    Q -- yes --> S["Tool runs<br/>commands in the sandbox"]
+    P -- allow --> S
+    S --> L["Action log:<br/>call, decision, outcome"]
+    L -- "result marked as data" --> C
+    M -- "final answer" --> K{"--check passes?"}
+    K -- "no, output goes back" --> C
+    K -- "yes, or none given" --> D["answered, exit 0"]

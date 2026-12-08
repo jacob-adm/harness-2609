@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="977" height="481" viewBox="0 0 977 481" role="img" aria-label="h2609 asks, fixes a bug and runs the check">
+<title>h2609 asks, fixes a bug and runs the check</title>
+<rect x="0.5" y="0.5" width="976" height="480" rx="8" fill="#0d1117" stroke="#30363d"/>
+<path d="M0.5 34V8.5a8 8 0 0 1 8-8h960a8 8 0 0 1 8 8V34z" fill="#161b22"/>
+<circle cx="18" cy="17" r="6" fill="#ff5f57"/>
+<circle cx="38" cy="17" r="6" fill="#febc2e"/>
+<circle cx="58" cy="17" r="6" fill="#28c840"/>
+<text x="488.5" y="21" text-anchor="middle" fill="#8b949e" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">h2609 asks, fixes a bug and runs the check</text>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+<text x="18" y="62" fill="#7ee787">$ h2609 --model demo --check "python3 -m unittest -q" "The test in test_calc.py fails. Fix the bug."</text>
+<text x="18" y="82" fill="#e6edf3">bash: python3 -m unittest -q</text>
+<text x="18" y="102" fill="#e6edf3">An answer for this project is kept for exactly this command line. It also covers what the command runs, such as </text>
+<text x="18" y="122" fill="#e6edf3">a script or tests, after that has changed.</text>
+<text x="18" y="142" fill="#e6edf3">Allow? [y]es / [n]o / [a]lways this session (this exact command) / always in this [p]roject / ne[v]er in this pr</text>
+<text x="18" y="162" fill="#e6edf3">oject: p</text>
+<text x="18" y="182" fill="#e6edf3"></text>
+<text x="18" y="202" fill="#e6edf3">search_replace: /home/demo/calc/calc.py</text>
+<text x="18" y="222" fill="#e6edf3">--- now</text>
+<text x="18" y="242" fill="#e6edf3">+++ after</text>
+<text x="18" y="262" fill="#e6edf3">@@ -1,3 +1,3 @@</text>
+<text x="18" y="282" fill="#e6edf3"> def add(a, b):</text>
+<text x="18" y="302" fill="#e6edf3">-    return a - b</text>
+<text x="18" y="322" fill="#e6edf3">+    return a + b</text>
+<text x="18" y="342" fill="#e6edf3"> </text>
+<text x="18" y="362" fill="#e6edf3">Allow? [y]es / [n]o / [a]lways this session (this tool on this file): y</text>
+<text x="18" y="382" fill="#e6edf3">add() subtracted its second argument. It now adds, and the test passes.</text>
+<text x="18" y="402" fill="#e6edf3">[answered; check passed; 4 turns; cost 0.0000]</text>
+<text x="18" y="422" fill="#e6edf3">[action log: /home/demo/.local/state/h2609/runs/20261207T224429-66209.jsonl; 7 entries; final hash 904cafa75dd4d</text>
+<text x="18" y="442" fill="#e6edf3">858d18f986e4d447a6ef440854267f2493d638f01c81dc7f9b5]</text>
+<text x="18" y="462" fill="#8b949e"># exit status 0</text>
+</g></svg>

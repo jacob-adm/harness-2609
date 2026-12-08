@@ -18,7 +18,7 @@ python -m unittest discover tests     # in a checkout
 scripts/check_sdist.sh                # from the source package, in a new environment
 ```
 
-`.github/workflows/tests.yml` runs both on Ubuntu 24.04 (Python 3.11 and 3.14, Bubblewrap, as an
+`.github/workflows/test.yml` runs both on Ubuntu 24.04 (Python 3.11 and 3.14, Bubblewrap, as an
 ordinary user) and on macOS 15 (Python 3.13, Seatbelt). It fails if the sandbox is missing, so its
 tests cannot be skipped unnoticed. Ubuntu 24.04 stops ordinary users from creating namespaces; the
 workflow lifts that with `sysctl kernel.apparmor_restrict_unprivileged_userns=0`. Without it
