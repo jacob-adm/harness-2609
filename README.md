@@ -74,7 +74,7 @@ h2609 --version
 ```
 
 ```text
-h2609 0.1.0
+h2609 0.1.1
 ```
 
 ## How it works

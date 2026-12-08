@@ -8,7 +8,7 @@ type: software
 authors:
   - given-names: Jacob
     family-names: Adm
-version: 0.1.0
+version: 0.1.1
 license: Apache-2.0
 repository-code: https://github.com/jacob-adm/harness-2609
 references:
