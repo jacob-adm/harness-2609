@@ -29,7 +29,7 @@ Changes reach `main` only through pull requests.
 1. Fork the repository and create a branch.
 2. Make the change with a test that fails without it, then run the suite.
 3. Open a pull request against `main`. CI runs the suite and the source package check on Ubuntu with
-   Python 3.11 and 3.14 and on macOS with 3.13. Pull requests are merged with a merge commit.
+   Python 3.11 and 3.14, on ARM64 Ubuntu with 3.13, and on macOS with 3.13. Pull requests are merged with a merge commit.
 
 What to keep in mind:
 
